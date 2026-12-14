@@ -2,9 +2,9 @@
 
 **Open-source transactional email integration for Salesforce Flow and Apex.** Design responsive emails in a drag-and-drop editor, personalize them with Salesforce fields and send them through the FairMailer Email API.
 
-[Installation](#install-via-salesforce-cli) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
+[1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
 
-**Developer preview** · MIT license · Deploy from source to a test org first. No AppExchange package is available. The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
+**Unlocked Package (2GP) v0.1.0 (`04tgK000000gJkbQAE`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
 
 [![Order confirmation in the visual email editor with Salesforce merge fields](docs/studio.png)](https://fairmailer.com/integrations/salesforce)
 
@@ -51,7 +51,35 @@ Salesforce Lightning App ("FairMailer")
 
 ---
 
-## Install via Salesforce CLI
+## 1-Click Install (Unlocked Package)
+
+Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000gJkbQAE`, promoted 2GP Unlocked Package, upgradeable in place):
+
+- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gJkbQAE)**
+- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gJkbQAE)**
+
+Or install in one command with Salesforce CLI (no `git clone` needed):
+
+```sh
+sf package install --package 04tgK000000gJkbQAE --target-org my-org --wait 10
+```
+
+After installation:
+
+1. Configure your encrypted API key & Principal Access:
+   - Go to **Setup → Named Credentials → External Credentials → FairMailer → Principals → FairMailer → Edit**.
+   - Add an Authentication Parameter named **`ApiKey`** with your FairMailer API key as the value.
+   - Under **Permission Set Mappings** (or **Setup → Permission Sets → FairMailer Admin / FairMailer Send → External Credential Principal Access**), enable **`FairMailer - FairMailer`**.
+2. Assign Permission Sets:
+   - Assign **`FairMailer Admin`** to users who design and sync templates in the FairMailer Lightning App.
+   - Assign **`FairMailer Send`** to users whose actions trigger Flows using `Send Transactional Email`.
+3. Open the **App Launcher → FairMailer → Email Templates** and create your first template (or click **Setup Guide** inside the app).
+
+---
+
+## Install from Source via Salesforce CLI
+
+Prefer to review or deploy from source code directly?
 
 1. Clone the project, authenticate to a sandbox and validate the metadata. For a Developer Edition org use https://login.salesforce.com instead.
 

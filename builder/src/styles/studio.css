@@ -211,11 +211,19 @@ textarea {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: #0f172a;
-  color: #ffffff;
+  background: #ffffff;
+  border: 1px solid var(--fm-border);
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.fm-brand-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
 }
 
 .fm-library-brand h1 {

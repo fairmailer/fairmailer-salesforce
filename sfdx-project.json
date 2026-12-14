@@ -1,7 +1,20 @@
 {
-  "packageDirectories": [{ "path": "force-app", "default": true }],
+  "packageDirectories": [
+    {
+      "versionName": "ver 0.1",
+      "versionNumber": "0.1.0.NEXT",
+      "path": "force-app",
+      "default": true,
+      "package": "FairMailer",
+      "versionDescription": "Visual Email Template Studio and Flow Action for FairMailer"
+    }
+  ],
   "name": "fairmailer-flow",
   "namespace": "",
   "sfdcLoginUrl": "https://login.salesforce.com",
-  "sourceApiVersion": "62.0"
+  "sourceApiVersion": "62.0",
+  "packageAliases": {
+    "FairMailer": "0HogK0000006MsHSAU",
+    "FairMailer@0.1.0-1": "04tgK000000gJkbQAE"
+  }
 }

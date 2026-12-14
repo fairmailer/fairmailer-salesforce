@@ -15,6 +15,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { STARTER_PRESETS, type StarterPreset } from '../data/starters';
+import fairMailerLogo from '../assets/fairmailer-logo.png';
 import type { ConnectionInfo, SyncStatus, TemplateRecord } from '../types/template';
 
 interface TemplateLibraryProps {
@@ -74,7 +75,7 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
       <header className="fm-library-header">
         <div className="fm-library-brand">
           <div className="fm-brand-mark">
-            <Mail size={18} />
+            <img src={fairMailerLogo} alt="FairMailer" className="fm-brand-logo" />
           </div>
           <div>
             <h1>FairMailer Email Templates</h1>

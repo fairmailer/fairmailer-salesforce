@@ -11,6 +11,7 @@ export default defineConfig({
     outDir: '../force-app/main/default/staticresources/FairMailerTemplateBuilderApp',
     emptyOutDir: true,
     cssCodeSplit: false,
+    assetsInlineLimit: 100000,
     sourcemap: false,
     rollupOptions: {
       input: 'src/main.tsx',
