@@ -1,6 +1,14 @@
 # FairMailer for Salesforce
 
-Design transactional email templates visually inside Salesforce and send them from Salesforce Flow without hitting the 5,000 external emails/day org limit.
+**Open-source transactional email integration for Salesforce Flow and Apex.** Design responsive emails in a drag-and-drop editor, personalize them with Salesforce fields and send them through the FairMailer Email API.
+
+[Installation](#install-via-salesforce-cli) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
+
+**Developer preview** · MIT license · Deploy from source to a test org first. No AppExchange package is available. The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
+
+[![Order confirmation in the visual email editor with Salesforce merge fields](docs/studio.png)](https://fairmailer.com/integrations/salesforce)
+
+[Watch the local demo (MP4)](https://raw.githubusercontent.com/fairmailer/fairmailer-salesforce/main/docs/studio.mp4) · Open an order confirmation, inspect merge fields, preview desktop and mobile layouts, then copy the Flow inputs. No live email is sent.
 
 ## What is included
 
@@ -45,7 +53,16 @@ Salesforce Lightning App ("FairMailer")
 
 ## Install via Salesforce CLI
 
-1. Deploy the metadata and run Apex tests:
+1. Clone the project, authenticate to a sandbox and validate the metadata. For a Developer Edition org use https://login.salesforce.com instead.
+
+   ```sh
+   git clone https://github.com/fairmailer/fairmailer-salesforce.git
+   cd fairmailer-salesforce
+   sf org login web --alias my-sandbox --instance-url https://test.salesforce.com
+   npm run deploy:validate -- --target-org my-sandbox
+   ```
+
+   After validation succeeds, deploy to the same test org and run Apex tests:
 
    ```sh
    sf project deploy start \
@@ -68,39 +85,9 @@ Salesforce Lightning App ("FairMailer")
 
 ---
 
-## Publish as a 2GP Unlocked Package (GitHub-friendly 1-click install)
-
-To generate an upgradeable 1-click install URL (`04t...`) for Salesforce Admins using your Dev Hub:
-
-```sh
-# 1. Create the Unlocked Package once on your Dev Hub
-sf package create \
-  --name "FairMailer" \
-  --description "Visual Email Template Studio and Flow Action for FairMailer" \
-  --package-type Unlocked \
-  --path force-app \
-  --no-namespace \
-  --target-dev-hub my-dev-hub
-
-# 2. Build a new package version (runs Apex tests & checks coverage)
-sf package version create \
-  --package "FairMailer" \
-  --installation-key-bypass \
-  --code-coverage \
-  --wait 20 \
-  --target-dev-hub my-dev-hub
-
-# 3. Promote when verified
-sf package version promote --package "FairMailer@1.0.0-1" --target-dev-hub my-dev-hub
-```
-
-Share the resulting `https://login.salesforce.com/packaging/installPackage.apexp?p0=04t...` (and `test.salesforce.com` for sandboxes) directly in your GitHub README.
-
----
-
 ## Use Templates in Salesforce Flow
 
-In a record-triggered Flow, place **Send Transactional Email** on an **asynchronous path** (callouts are not allowed in the same transaction as record save):
+Create the Order Confirmation starter in Email Templates, check its field permissions and select **Save & Sync**. Use a test Order with a billing contact you control. Trigger only when the order first becomes activated. In an after-save record-triggered Flow, place **Send Transactional Email** on an **asynchronous path** (callouts are not allowed in the same transaction as record save):
 
 | Input | Example |
 | --- | --- |
@@ -114,6 +101,35 @@ In a record-triggered Flow, place **Send Transactional Email** on an **asynchron
 When both **Template ID (Slug)** and **Record ID** are provided, Apex automatically resolves accessible `{{Object.Field}}` and 1-level parent lookup fields (e.g. `{{Order.Account.Name}}`) from the record and merges any explicit `Template Variables (JSON)` overrides before sending to FairMailer.
 
 ---
+
+Create a Text formula resource for the idempotency key. Keep the same key on retries of the same event. Check **Deferred** first, then **Accepted**. Save the email ID for delivery tracking. Route failures to a fault handler and retry only retryable errors.
+
+## Send email from Apex
+
+Replace both addresses and the event ID. Run in a callout-capable transaction before DML. This example requests a real send.
+
+```apex
+FairMailerSendEmail.Request mail = new FairMailerSendEmail.Request();
+mail.sender = 'orders@example.com';
+mail.recipient = 'buyer@example.org';
+mail.subject = 'Order 1042 confirmed';
+mail.textBody = 'Thanks for your order. We will email you when it ships.';
+mail.idempotencyKey = 'order-1042-confirmed';
+List<FairMailerSendEmail.Result> results =
+    FairMailerSendEmail.send(new List<FairMailerSendEmail.Request>{mail});
+System.debug(results[0].deferred ? 'Deferred' :
+    (results[0].accepted ? results[0].emailId : results[0].errorCode));
+```
+
+## Frequently asked questions
+
+**Can I build responsive templates without HTML?** Open Email Templates, select a starter and drag in blocks. Choose Merge Fields to insert accessible fields. Check Desktop and Mobile before syncing.
+
+**Can I use an external email API from Flow?** The invocable action calls FairMailer with a Named Credential. For inline messages, supply a subject and a text or HTML body instead of a template slug. Review what customer data leaves Salesforce before enabling the Flow.
+
+**Can I send more than 5,000 emails a day?** External delivery has its own quotas. See [Salesforce limits and provider comparison](docs/delivery-options.md) before planning volume.
+
+**What does it cost?** The integration is MIT licensed. [FairMailer plans and quotas](https://fairmailer.com/pricing) apply to live sends.
 
 ## Local Development (React Email Template Studio)
 
