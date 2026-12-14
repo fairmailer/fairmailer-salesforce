@@ -1,0 +1,16 @@
+{
+  "name": "fairmailer-salesforce",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FairMailer for Salesforce: Visual Email Template Studio (LWC + React in Visualforce) and Flow Action",
+  "license": "MIT",
+  "scripts": {
+    "install:builder": "npm --prefix builder install",
+    "dev:builder": "npm --prefix builder run dev",
+    "build:builder": "npm --prefix builder run build",
+    "test:builder": "npm --prefix builder run test",
+    "typecheck:builder": "npm --prefix builder run typecheck",
+    "deploy:validate": "sf project deploy start --dry-run --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest",
+    "deploy:sandbox": "sf project deploy start --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest"
+  }
+}

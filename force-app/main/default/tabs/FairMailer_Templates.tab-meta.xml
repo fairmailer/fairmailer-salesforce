@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Visual Email Template Studio for FairMailer.</description>
+    <label>Email Templates</label>
+    <lwcComponent>fairMailerTemplateStudio</lwcComponent>
+    <motif>Custom23: Mail</motif>
+</CustomTab>

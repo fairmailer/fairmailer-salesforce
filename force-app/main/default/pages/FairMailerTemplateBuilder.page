@@ -1,0 +1,20 @@
+<apex:page
+    showHeader="false"
+    sidebar="false"
+    standardStylesheets="false"
+    applyHtmlTag="true"
+    applyBodyTag="false"
+    docType="html-5.0"
+    controller="FairMailerBuilderPageController"
+>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>FairMailer Email Template Studio</title>
+        <link rel="stylesheet" href="{!URLFOR($Resource.FairMailerTemplateBuilderApp, 'builder.css')}" />
+    </head>
+    <body style="margin:0;padding:0;overflow:hidden;background:#f8fafc;">
+        <div id="root" data-lex-origin="{!HTMLENCODE(lexOrigin)}"></div>
+        <script src="{!URLFOR($Resource.FairMailerTemplateBuilderApp, 'builder.js')}"></script>
+    </body>
+</apex:page>

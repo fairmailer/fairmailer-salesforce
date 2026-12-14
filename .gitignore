@@ -1,0 +1,7 @@
+node_modules/
+builder/node_modules/
+builder/dist/
+.sf/
+.sfdx/
+.DS_Store
+*.log
