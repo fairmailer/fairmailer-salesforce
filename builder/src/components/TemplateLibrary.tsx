@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   CloudDownload,
   Copy,
@@ -14,11 +13,15 @@ import {
   Trash2,
   Workflow,
 } from 'lucide-react';
+import { Welcome } from './Welcome';
+import { preferences } from '../state/onboarding';
 import { STARTER_PRESETS, type StarterPreset } from '../data/starters';
 import fairMailerLogo from '../assets/fairmailer-logo.png';
 import type { ConnectionInfo, SyncStatus, TemplateRecord } from '../types/template';
 
 interface TemplateLibraryProps {
+  user: string;
+  checking: boolean;
   templates: TemplateRecord[];
   connection: ConnectionInfo | null;
   importing: boolean;
@@ -37,6 +40,8 @@ interface TemplateLibraryProps {
 }
 
 export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
+  user,
+  checking,
   templates,
   connection,
   importing,
@@ -53,6 +58,9 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
   onOpenSetup,
   onRefreshConnection,
 }) => {
+  const prefs = preferences(user);
+  const recent = templates.find((t) => t.id && t.id === prefs.read('recent'));
+  const linked = connection?.connected && !connection.needsManageScope;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | SyncStatus>('ALL');
 
@@ -86,99 +94,124 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
           </div>
         </div>
 
-        <div className="fm-library-actions">
-          <button
-            type="button"
-            className="fm-btn fm-btn-secondary"
-            disabled={importing}
-            onClick={onImportRemote}
-            title="Import templates created on fairmailer.com"
-          >
-            <CloudDownload size={14} /> {importing ? 'Importing...' : 'Import from FairMailer'}
-          </button>
-          <button type="button" className="fm-btn fm-btn-primary" onClick={onNewTemplate}>
-            <Plus size={15} /> New Template
-          </button>
-        </div>
-      </header>
-
-      <div className="fm-connection-bar">
-        {connection?.connected ? (
-          <div className="fm-conn-pill is-ok">
-            <CheckCircle2 size={14} />
-            <span>
-              Connected to FairMailer · <strong>{connection.plan || 'Active'}</strong>
-              {typeof connection.remaining === 'number' && typeof connection.limit === 'number'
-                ? ` (${connection.remaining.toLocaleString()} / ${connection.limit.toLocaleString()} emails remaining)`
-                : ''}
-            </span>
-          </div>
-        ) : (
-          <div className="fm-conn-pill is-warn">
-            <AlertTriangle size={14} />
-            <span>
-              {connection?.needsManageScope
-                ? 'API key has send-only scope. Use a manage scope key in External Credentials to sync templates.'
-                : connection?.error ||
-                  'External Credential not connected yet — click Setup Guide to connect in 60 seconds.'}
-            </span>
-          </div>
-        )}
-        <div className="fm-conn-actions">
-          <button type="button" className="fm-btn fm-btn-secondary fm-btn-sm" onClick={onOpenSetup}>
-            <Settings2 size={13} /> Setup Guide
-          </button>
-          <button type="button" className="fm-btn fm-btn-ghost fm-btn-sm" onClick={onRefreshConnection}>
-            <RefreshCw size={13} /> Verify
-          </button>
-        </div>
-      </div>
-
-      {templates.length === 0 ? (
-        <div className="fm-first-run">
-          <div className="fm-first-run-head">
-            <div>
-              <h2>Start your first Salesforce email template in seconds</h2>
-              <p>
-                Load 3 ready-to-use transactional templates into your org or pick any starter layout below.
-              </p>
-            </div>
+        {linked && (
+          <div className="fm-library-actions">
             <button
               type="button"
-              className="fm-btn fm-btn-primary"
-              disabled={seeding}
-              onClick={onSeedStarters}
+              className="fm-btn fm-btn-secondary"
+              disabled={importing}
+              onClick={onImportRemote}
+              title="Import templates created on fairmailer.com"
             >
-              <Sparkles size={14} /> {seeding ? 'Loading starters...' : 'Load 3 Recommended Starters'}
+              <CloudDownload size={14} /> {importing ? 'Importing...' : 'Import from FairMailer'}
+            </button>
+            <button type="button" className="fm-btn fm-btn-primary" onClick={onNewTemplate}>
+              <Plus size={15} /> New Template
             </button>
           </div>
-          <div className="fm-starter-grid" style={{ padding: 0 }}>
-            {STARTER_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="fm-starter-card"
-                data-starter-id={preset.id}
-                onClick={() => onPickStarter(preset)}
-              >
-                <div className="fm-starter-banner" style={{ borderTopColor: preset.accentColor }}>
-                  <span
-                    className="fm-badge"
-                    style={{ color: preset.accentColor, backgroundColor: `${preset.accentColor}16` }}
-                  >
-                    {preset.category}
-                  </span>
-                  <span className="fm-starter-obj">{preset.targetObject}</span>
-                </div>
-                <div className="fm-starter-title">
-                  <Sparkles size={14} style={{ color: preset.accentColor }} />
-                  {preset.name}
-                </div>
-                <p className="fm-starter-desc">{preset.description}</p>
-              </button>
-            ))}
+        )}
+      </header>
+
+      {linked ? (
+        <div className="fm-connection-bar">
+          <div className="fm-conn-pill is-ok">
+            <CheckCircle2 size={15} />
+            <span>
+              {isStandalone ? 'Local demo' : 'Connected'} ·{' '}
+              {connection.keyKind === 'test'
+                ? 'Test key'
+                : connection.keyKind === 'live'
+                  ? 'Live key'
+                  : 'Key type unverified'}
+              {connection.plan && ' · ' + connection.plan}
+              {typeof connection.remaining === 'number' &&
+                typeof connection.limit === 'number' &&
+                ' · ' +
+                  connection.remaining.toLocaleString() +
+                  ' / ' +
+                  connection.limit.toLocaleString() +
+                  ' emails remaining'}
+            </span>
+          </div>
+          <div className="fm-conn-actions">
+            <button className="fm-btn fm-btn-secondary" onClick={onOpenSetup}>
+              <Settings2 size={14} /> Settings
+            </button>
+            <button disabled={checking} className="fm-btn fm-btn-ghost" onClick={onRefreshConnection}>
+              <RefreshCw size={13} />
+              {checking ? 'Checking…' : 'Verify'}
+            </button>
           </div>
         </div>
+      ) : (
+        <Welcome
+          checking={checking}
+          connection={connection}
+          returning={!!prefs.read('connected')}
+          progress={prefs.read('step') === '2'}
+          setup={onOpenSetup}
+          explore={onNewTemplate}
+          retry={onRefreshConnection}
+        />
+      )}
+      {recent && (
+        <div className="fm-resume">
+          <span>
+            Continue editing · <strong>{recent.name}</strong>
+          </span>
+          <button className="fm-btn fm-btn-secondary" onClick={() => onEditTemplate(recent)}>
+            Continue editing
+          </button>
+        </div>
+      )}
+      {!linked && templates.length > 0 && <h2>Your templates</h2>}
+      {templates.length === 0 ? (
+        linked && (
+          <div className="fm-first-run">
+            <div className="fm-first-run-head">
+              <div>
+                <h2>Start your first Salesforce email template in seconds</h2>
+                <p>
+                  Load 3 ready-to-use transactional templates into your org or pick any starter layout below.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="fm-btn fm-btn-primary"
+                disabled={seeding}
+                onClick={onSeedStarters}
+              >
+                <Sparkles size={14} /> {seeding ? 'Loading starters...' : 'Load 3 Recommended Starters'}
+              </button>
+            </div>
+            <div className="fm-starter-grid" style={{ padding: 0 }}>
+              {STARTER_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="fm-starter-card"
+                  data-starter-id={preset.id}
+                  onClick={() => onPickStarter(preset)}
+                >
+                  <div className="fm-starter-banner" style={{ borderTopColor: preset.accentColor }}>
+                    <span
+                      className="fm-badge"
+                      style={{ color: preset.accentColor, backgroundColor: `${preset.accentColor}16` }}
+                    >
+                      {preset.category}
+                    </span>
+                    <span className="fm-starter-obj">{preset.targetObject}</span>
+                  </div>
+                  <div className="fm-starter-title">
+                    <Sparkles size={14} style={{ color: preset.accentColor }} />
+                    {preset.name}
+                  </div>
+                  <p className="fm-starter-desc">{preset.description}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
       ) : (
         <>
           <div className="fm-library-toolbar">
@@ -219,7 +252,10 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
                     <iframe
                       title={`Preview ${tpl.name}`}
                       sandbox=""
-                      srcDoc={tpl.html || '<p style="font-family:sans-serif;padding:16px;color:#64748b;">No preview</p>'}
+                      srcDoc={
+                        tpl.html ||
+                        '<p style="font-family:sans-serif;padding:16px;color:#64748b;">No preview</p>'
+                      }
                     />
                     <div className="fm-template-thumb-overlay">
                       <span>Open in Studio</span>
@@ -250,8 +286,8 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
                     </div>
 
                     {tpl.lastSyncError && (
-                      <div className="fm-template-error" title={tpl.lastSyncError}>
-                        {tpl.lastSyncError}
+                      <div className="fm-template-error">
+                        Saved in Salesforce. Check your connection before syncing again.
                       </div>
                     )}
 

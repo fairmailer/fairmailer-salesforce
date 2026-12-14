@@ -40,6 +40,8 @@ import {
   nextBlockId,
   type StarterPreset,
 } from './data/starters';
+import { OrderPreview } from './components/Welcome';
+import { preferences, sampleOrder } from './state/onboarding';
 import { useHistory } from './state/useHistory';
 import type {
   BlockType,
@@ -105,6 +107,10 @@ export const App: React.FC = () => {
   const [objects, setObjects] = useState<SObjectOption[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [connection, setConnection] = useState<ConnectionInfo | null>(null);
+  const [user, setUser] = useState('');
+  const [checking, setChecking] = useState(false);
+  const inFlight = useRef(false);
+  const linked = connection?.connected && !connection.needsManageScope;
   const [importing, setImporting] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -169,17 +175,44 @@ export const App: React.FC = () => {
   }, []);
 
   const refreshConnection = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setChecking(true);
     try {
       const info = await salesforceBridge.checkConnection();
       setConnection(info);
-    } catch (err) {
-      setConnection({
-        connected: false,
-        domains: [],
-        error: err instanceof Error ? err.message : 'Unable to reach FairMailer',
-      });
+    } catch {
+      setConnection({connected:false, domains:[], issue:'unavailable'});
+    } finally {
+      setChecking(false);
+      inFlight.current = false;
     }
   }, []);
+
+  useEffect(() => {
+    if (linked) {
+      preferences(user).write('connected', 'yes');
+      preferences(user).write('step', '1');
+    }
+  }, [linked,user]);
+
+  useEffect(() => {
+    if (loading || bootError) return;
+    let away = false;
+    const check = () => {
+      if (document.hidden) { away = true; return; }
+      if (away) { away = false; void refreshConnection(); }
+    };
+    const blur = () => { away = true; };
+    window.addEventListener('blur', blur);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [loading,bootError,refreshConnection]);
 
   useEffect(() => {
     let active = true;
@@ -187,6 +220,7 @@ export const App: React.FC = () => {
       try {
         const boot = await salesforceBridge.bootstrap();
         if (!active) return;
+        setUser(boot.userId || '');
         setLexOrigin(boot.lexOrigin);
         setObjects(boot.objects);
         setTemplates(boot.templates);
@@ -268,6 +302,7 @@ export const App: React.FC = () => {
       candidateSlug = `${preset.slug}-${suffix}`;
       suffix += 1;
     }
+    setSampleValues(preset.slug === 'order-confirmation' ? sampleOrder : {});
     setActiveId(undefined);
     setName(preset.name);
     setSlug(candidateSlug);
@@ -289,6 +324,8 @@ export const App: React.FC = () => {
 
   const openEditorWithRecord = (tpl: TemplateRecord) => {
     const parsedDoc = parseDesignJson(tpl.designJson, tpl.html);
+    setSampleValues({});
+    if (tpl.id) preferences(user).write('recent',tpl.id);
     setActiveId(tpl.id);
     setName(tpl.name);
     setSlug(tpl.slug);
@@ -417,6 +454,7 @@ export const App: React.FC = () => {
         variables: detectedVariables,
         syncToFairMailer,
       });
+      if (saved.id) preferences(user).write('recent',saved.id);
       setActiveId(saved.id);
       setSyncStatus(saved.syncStatus);
       setDirty(false);
@@ -430,9 +468,10 @@ export const App: React.FC = () => {
         return [saved, ...prev];
       });
       if (syncToFairMailer && saved.syncStatus === 'Error') {
-        const errText = `Saved locally in Salesforce, but FairMailer sync failed: ${saved.lastSyncError || 'unknown error'}`;
+        const errText = 'Draft saved in Salesforce. Check your connection before syncing again.';
+        void refreshConnection();
         showBanner('error', errText);
-        salesforceBridge.toast('warning', 'Saved locally (sync failed)', saved.lastSyncError || '');
+        salesforceBridge.toast('warning', 'Saved locally (sync failed)', errText);
       } else {
         const okText = syncToFairMailer
           ? `Saved & synced "${saved.slug}" to FairMailer.`
@@ -638,11 +677,13 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleSendTest = async (fromEmail: string, toEmail: string) => {
+  const handleSendTest = async (fromEmail: string, toEmail: string, delivery: 'test' | 'live') => {
     const renderedSubject = applySampleValues(subject, sampleValues, false);
     const renderedHtml = compileEmailHtml(doc, { preheader, sampleValues });
     const renderedText = applySampleValues(finalText, sampleValues, false);
     return salesforceBridge.sendTestEmail({
+      delivery,
+      confirmed: delivery === 'live',
       fromEmail,
       toEmail,
       subject: renderedSubject,
@@ -656,7 +697,7 @@ export const App: React.FC = () => {
   if (loading) {
     return (
       <div className="fm-loading-screen">
-        <div className="fm-spinner" />
+        <OrderPreview/>
         <p>Loading FairMailer Email Template Studio...</p>
       </div>
     );
@@ -666,7 +707,7 @@ export const App: React.FC = () => {
     return (
       <div className="fm-loading-screen">
         <h2>Unable to load studio</h2>
-        <p>{bootError}</p>
+        <p>Check that your administrator assigned FairMailer Admin. Then reload this tab.</p>
       </div>
     );
   }
@@ -680,7 +721,7 @@ export const App: React.FC = () => {
       )}
 
       {screen === 'library' ? (
-        <TemplateLibrary
+        <TemplateLibrary user={user} checking={checking}
           templates={templates}
           connection={connection}
           importing={importing}
@@ -749,9 +790,9 @@ export const App: React.FC = () => {
                 variables: detectedVariables,
               })
             }
-            onOpenSendTest={() => setSendTestOpen(true)}
+            onOpenSendTest={() => linked ? setSendTestOpen(true) : setSetupOpen(true)}
             onSaveLocal={() => void handleSave(false)}
-            onSaveAndSync={() => void handleSave(true)}
+            onSaveAndSync={() => linked ? void handleSave(true) : setSetupOpen(true)}
           />
 
           <DndContext
@@ -875,13 +916,22 @@ export const App: React.FC = () => {
         onSelect={openEditorWithStarter}
       />
 
-      <SetupGuideModal
-        open={setupOpen}
+      {setupOpen && <SetupGuideModal
+        user={user} checking={checking}
+        onTry={() => {
+          setSetupOpen(false);
+          if (screen === 'library') {
+            openEditorWithStarter(STARTER_PRESETS[0]);
+            setUseSamplePreview(true);
+            setViewMode('desktop');
+          }
+          setSendTestOpen(true);
+        }}
         lexOrigin={lexOrigin}
         connection={connection}
         onRefreshConnection={refreshConnection}
         onClose={() => setSetupOpen(false)}
-      />
+      />}
 
       <UseInFlowModal
         open={Boolean(flowModalData)}
@@ -893,8 +943,9 @@ export const App: React.FC = () => {
         onClose={() => setFlowModalData(null)}
       />
 
-      <SendTestModal
-        open={sendTestOpen}
+      {sendTestOpen && <SendTestModal
+        standalone={isStandalone}
+        html={compileEmailHtml(doc,{preheader,sampleValues})}
         defaultToEmail={currentUserEmail}
         subject={applySampleValues(subject, sampleValues, false)}
         detectedVariables={detectedVariables}
@@ -903,7 +954,7 @@ export const App: React.FC = () => {
         onSampleValueChange={(k, v) => setSampleValues((prev) => ({ ...prev, [k]: v }))}
         onSend={handleSendTest}
         onClose={() => setSendTestOpen(false)}
-      />
+      />}
     </div>
   );
 };

@@ -1,197 +1,224 @@
-import React, { useState } from 'react';
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  Copy,
-  ExternalLink,
-  KeyRound,
-  RefreshCw,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ExternalLink, LockKeyhole, X } from 'lucide-react';
+import { guidance, preferences } from '../state/onboarding';
 import type { ConnectionInfo } from '../types/template';
+import { ConnectionChecks } from './Welcome';
 
-interface SetupGuideModalProps {
-  open: boolean;
+interface Props {
   lexOrigin?: string;
+  user: string;
   connection: ConnectionInfo | null;
+  checking: boolean;
   onRefreshConnection: () => Promise<void>;
   onClose: () => void;
+  onTry: () => void;
 }
 
-export const SetupGuideModal: React.FC<SetupGuideModalProps> = ({
-  open,
+export function SetupGuideModal({
   lexOrigin,
-  connection,
+  user,
+  connection: c,
+  checking,
   onRefreshConnection,
   onClose,
-}) => {
-  const [checking, setChecking] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
-
-  if (!open) return null;
-
-  const copyText = (val: string) => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      void navigator.clipboard.writeText(val).catch(() => {});
-    }
-    setCopied(val);
-    window.setTimeout(() => setCopied((curr) => (curr === val ? null : curr)), 1400);
+  onTry,
+}: Props) {
+  const prefs = preferences(user);
+  const [step, setStep] = useState(c?.connected ? 3 : prefs.read('step') === '2' ? 2 : 1);
+  const [copy, setCopy] = useState('Copy');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const ready = c?.connected && !c.needsManageScope;
+  const next = (n: number) => {
+    prefs.write('step', String(n));
+    setStep(n);
   };
-
-  const handleVerify = async () => {
-    setChecking(true);
-    try {
-      await onRefreshConnection();
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const namedCredUrl = lexOrigin ? `${lexOrigin}/lightning/setup/NamedCredential/home` : '';
-  const permSetsUrl = lexOrigin ? `${lexOrigin}/lightning/setup/PermSets/home` : '';
-
-  return (
-    <div className="fm-modal-backdrop" role="dialog" aria-modal="true" aria-label="FairMailer Salesforce Setup Guide">
-      <div className="fm-modal fm-modal-wide">
-        <div className="fm-modal-header">
-          <div>
-            <h2>Connect Salesforce to FairMailer</h2>
-            <p>
-              Your API key stays encrypted inside Salesforce External Credentials — never stored in Apex, Flow, or logs.
-            </p>
-          </div>
-          <button type="button" className="fm-btn fm-btn-ghost fm-btn-icon" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="fm-modal-body">
-          <div className={`fm-alert ${connection?.connected ? 'is-success' : 'is-error'}`}>
-            {connection?.connected ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-            <div>
-              {connection?.connected ? (
-                <>
-                  <strong>Connected!</strong> Plan: <strong>{connection.plan || 'Active'}</strong>
-                  {typeof connection.remaining === 'number' && typeof connection.limit === 'number'
-                    ? ` · ${connection.remaining.toLocaleString()} / ${connection.limit.toLocaleString()} emails remaining`
-                    : ''}
-                  {connection.domains.length > 0 && (
-                    <div className="fm-setup-domains">
-                      Verified domains:{' '}
-                      {connection.domains
-                        .filter((d) => d.status === 'verified')
-                        .map((d) => d.domain)
-                        .join(', ') || 'None verified yet (you can still test with onboarding@fairmailer.com)'}
-                    </div>
-                  )}
-                </>
-              ) : connection?.needsManageScope ? (
-                <>
-                  <strong>Send-only key detected.</strong> To sync templates &amp; check domains from this Studio, create a{' '}
-                  <code>manage</code> scope key in FairMailer.
-                </>
-              ) : (
-                <>
-                  <strong>Not connected yet.</strong> Complete the 3 quick steps below (takes ~60 seconds).
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="fm-setup-steps">
-            <div className="fm-setup-step">
-              <div className="fm-step-num">1</div>
-              <div className="fm-step-body">
-                <h3>
-                  <KeyRound size={14} /> Create a FairMailer API Key
-                </h3>
-                <p>
-                  Open FairMailer Dashboard and create an API key with <strong>manage</strong> scope (recommended for template sync + Flow sending) or <strong>send</strong> scope (Flow-only).
-                </p>
-                <a
-                  className="fm-btn fm-btn-secondary fm-btn-sm"
-                  href="https://fairmailer.com/dashboard/keys"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open FairMailer API Keys <ExternalLink size={12} />
-                </a>
-              </div>
-            </div>
-
-            <div className="fm-setup-step">
-              <div className="fm-step-num">2</div>
-              <div className="fm-step-body">
-                <h3>
-                  <ShieldCheck size={14} /> Save the Key in External Credentials
-                </h3>
-                <p>
-                  In Salesforce Setup → <strong>Named Credentials → External Credentials → FairMailer → Principals → FairMailer → Edit</strong>, add an Authentication Parameter:
-                </p>
-                <div className="fm-copy-row">
-                  <span>Parameter Name:</span>
-                  <code>ApiKey</code>
-                  <button
-                    type="button"
-                    className="fm-btn fm-btn-ghost fm-btn-sm"
-                    onClick={() => copyText('ApiKey')}
-                  >
-                    {copied === 'ApiKey' ? <Check size={12} /> : <Copy size={12} />}{' '}
-                    {copied === 'ApiKey' ? 'Copied' : 'Copy'}
-                  </button>
-                </div>
-                {namedCredUrl && (
-                  <a
-                    className="fm-btn fm-btn-secondary fm-btn-sm"
-                    href={namedCredUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open External Credentials in Setup <ExternalLink size={12} />
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="fm-setup-step">
-              <div className="fm-step-num">3</div>
-              <div className="fm-step-body">
-                <h3>Grant External Credential Principal Access</h3>
-                <p>
-                  Open Permission Sets <strong>FairMailer Admin</strong> (and <strong>FairMailer Send</strong> for Flow users) → <strong>External Credential Principal Access → Edit</strong> → add{' '}
-                  <code>FairMailer - FairMailer</code>.
-                </p>
-                {permSetsUrl && (
-                  <a
-                    className="fm-btn fm-btn-secondary fm-btn-sm"
-                    href={permSetsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open Permission Sets in Setup <ExternalLink size={12} />
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="fm-modal-footer">
-            <button type="button" className="fm-btn fm-btn-secondary" onClick={onClose}>
-              Close
-            </button>
-            <button
-              type="button"
-              className="fm-btn fm-btn-primary"
-              disabled={checking}
-              onClick={() => void handleVerify()}
-            >
-              <RefreshCw size={13} /> {checking ? 'Checking...' : 'Verify Connection'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  useEffect(() => {
+    if (ready) setStep(3);
+  }, [ready]);
+  const link = (url: string, label: string) => (
+    <a className="fm-btn fm-btn-secondary" href={url} target="_blank" rel="noopener noreferrer">
+      {label} <ExternalLink size={13} />
+    </a>
   );
-};
+  const verify = () => {
+    setStep(3);
+    void onRefreshConnection();
+  };
+  return (
+    <dialog ref={dialog} className="fm-setup" aria-labelledby="setup-title" onCancel={onClose}>
+      <div className="fm-modal-header">
+        <div>
+          <div className="fm-eyebrow">FairMailer · Step {step} of 3</div>
+          <h2 id="setup-title">
+            {step === 1
+              ? 'Get your FairMailer key'
+              : step === 2
+                ? 'Save the key in Salesforce'
+                : checking
+                  ? 'Checking your connection…'
+                  : ready
+                    ? 'FairMailer is connected'
+                    : 'Check your setup'}
+          </h2>
+        </div>
+        <button className="fm-btn fm-btn-ghost" aria-label="Close setup" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </div>
+      <div className="fm-progress">
+        {['API key', 'Salesforce', 'Verify'].map((label, i) => (
+          <span
+            key={label}
+            aria-current={i + 1 === step ? 'step' : undefined}
+            className={i < step ? 'active' : ''}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="fm-modal-body" key={step}>
+        {step === 1 && (
+          <>
+            <p>
+              Open FairMailer, review these settings and choose <b>Create key</b>. Copy the key for the next
+              step.
+            </p>
+            <div className="fm-checks">
+              <div>
+                Name <strong>Salesforce</strong>
+              </div>
+              <div>
+                Type <strong>Test</strong>
+              </div>
+              <div>
+                Access <strong>Manage</strong>
+              </div>
+            </div>
+            <p>
+              Manage lets Studio sync templates and make other workspace changes. For Flow sending alone,
+              choose Send only.
+            </p>
+            {link('https://fairmailer.com/dashboard/keys?integration=salesforce', 'Open FairMailer API keys')}
+            <a href="https://fairmailer.com/signup" target="_blank" rel="noopener noreferrer">
+              Create a FairMailer account
+            </a>
+            <small>
+              <LockKeyhole size={14} /> Never paste your key into this guide, a Flow or a message.
+            </small>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <p>
+              In Setup, open <b>Named Credentials → External Credentials → FairMailer</b>.
+            </p>
+            {lexOrigin && link(lexOrigin + '/lightning/setup/NamedCredential/home', 'Open Salesforce Setup')}
+            <p>
+              Under <b>Principals</b>, edit <b>FairMailer</b>. Add an authentication parameter with this exact
+              name.
+            </p>
+            <div className="fm-checks">
+              <div>
+                <code>ApiKey</code>
+                <button
+                  className="fm-btn fm-btn-secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText('ApiKey');
+                      setCopy('Copied');
+                    } catch {
+                      setCopy('Select ApiKey to copy');
+                    }
+                  }}
+                >
+                  {copy}
+                </button>
+              </div>
+            </div>
+            <p>
+              Paste the key into <b>Value</b> in Salesforce and save. Updating this shared credential affects
+              everyone using it.
+            </p>
+            {c?.issue === 'credential' && (
+              <p>
+                Ask your admin to confirm you have <b>FairMailer Connect</b> or equivalent principal access.
+              </p>
+            )}
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <p role="status">{checking ? 'Checking access without sending email…' : guidance(c)}</p>
+            {!checking && <ConnectionChecks info={c} />}
+            {!checking &&
+              ready &&
+              c.domainsChecked &&
+              !c.domains.some((d) => d.status === 'verified') &&
+              link('https://fairmailer.com/dashboard/domains', 'Verify a sender domain')}
+            {!checking && ready && !c.keyKind && (
+              <p>Key type unavailable. You can preview locally without sending.</p>
+            )}
+            {!checking && (c?.issue === 'invalid' || c?.needsManageScope) && (
+              <button className="fm-btn fm-btn-secondary" onClick={() => next(1)}>
+                Review API key settings
+              </button>
+            )}
+            {!checking && c?.issue === 'credential' && (
+              <>
+                <p>
+                  Admin setup · Assign <b>FairMailer Connect</b> to approved users. For older installations,
+                  enable <b>FairMailer – FairMailer</b> under External Credential Principal Access in the
+                  appropriate permission set.
+                </p>
+                {lexOrigin && link(lexOrigin + '/lightning/setup/PermSets/home', 'Open permission sets')}
+              </>
+            )}
+            {!checking && !ready && (
+              <details>
+                <summary>Technical details</summary>
+                <p>
+                  Connection check · {c?.statusCode ? 'HTTP ' + c.statusCode : 'No confirmed HTTP response'} ·{' '}
+                  {c?.issue || 'Check key access'}
+                </p>
+              </details>
+            )}
+          </>
+        )}
+      </div>
+      <div className="fm-modal-footer">
+        <button
+          className="fm-btn fm-btn-ghost"
+          onClick={step === 1 || (ready && step === 3) ? onClose : () => next(step - 1)}
+        >
+          {step === 1 || (ready && step === 3) ? 'Close' : 'Back'}
+        </button>
+        {step === 3 && ready && (
+          <button className="fm-btn fm-btn-secondary" disabled={checking} onClick={verify}>
+            Recheck
+          </button>
+        )}
+        <button
+          className="fm-btn fm-btn-primary"
+          disabled={checking}
+          onClick={step === 1 ? () => next(2) : step === 3 && ready ? onTry : verify}
+        >
+          {step === 1
+            ? 'I have a key'
+            : checking
+              ? 'Checking…'
+              : step === 2
+                ? 'Verify connection'
+                : ready
+                  ? 'Try a sample email'
+                  : 'Try again'}{' '}
+          <ArrowRight size={14} />
+        </button>
+      </div>
+    </dialog>
+  );
+}

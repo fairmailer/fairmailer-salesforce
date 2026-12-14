@@ -16,14 +16,14 @@ private class FairMailerTemplateControllerTest {
                 res.setStatusCode(usageStatus);
                 res.setBody(
                     usageStatus == 200
-                        ? '{"plan":"Indie","remaining":14900,"limit":15000}'
+                        ? '{"key_kind":"test","key_scope":"manage","plan":"Indie","remaining":14900,"limit":15000}'
                         : '{"error":{"code":"forbidden","message":"manage scope required"}}'
                 );
                 return res;
             }
             if (endpoint.endsWith('/v1/domains')) {
                 res.setStatusCode(200);
-                res.setBody('{"data":[{"domain":"acme.example","status":"verified"}]}');
+                res.setBody('{"data":[{"id":"acme.example","status":"verified"}]}');
                 return res;
             }
             if (endpoint.endsWith('/v1/templates') && method == 'GET') {
@@ -56,7 +56,7 @@ private class FairMailerTemplateControllerTest {
                 res.setBody('{"deleted":true}');
                 return res;
             }
-            if (endpoint.endsWith('/v1/emails') && method == 'POST') {
+            if (endpoint.endsWith('/v1/emails/test') && method == 'POST') {
                 res.setStatusCode(202);
                 res.setBody('{"id":"em_test_99","status":"queued"}');
                 return res;
@@ -181,6 +181,7 @@ private class FairMailerTemplateControllerTest {
             JSON.serialize(new Map<String, Object>{
                 'fromEmail' => 'noreply@acme.example',
                 'toEmail' => 'admin@acme.example',
+                'delivery' => 'test',
                 'subject' => 'Test',
                 'html' => '<p>Hi</p>',
                 'text' => 'Hi'
@@ -190,6 +191,9 @@ private class FairMailerTemplateControllerTest {
 
         System.assertEquals(true, conn.get('connected'));
         System.assertEquals('Indie', conn.get('plan'));
+        System.assertEquals('test', conn.get('keyKind'));
+        System.assertEquals('manage', conn.get('keyScope'));
+        System.assertEquals('acme.example', ((List<Map<String,Object>>)conn.get('domains'))[0].get('domain'));
         System.assertEquals(true, testSend.get('accepted'));
         System.assertEquals('em_test_99', testSend.get('emailId'));
     }
@@ -243,5 +247,19 @@ private class FairMailerTemplateControllerTest {
         System.assertEquals(true, delRes.get('deleted'));
         System.assertEquals('DELETE', mock.seen[0].getMethod());
         System.assertEquals(0, [SELECT COUNT() FROM FairMailer_Template__c WHERE Id = :existing.Id]);
+    }
+
+    @IsTest
+    static void neverSendWithoutExplicitAction() {
+        MockRouter mock = new MockRouter();
+        Test.setMock(HttpCalloutMock.class, mock);
+        Map<String,Object> result = FairMailerTemplateController.sendTestEmail(
+            '{"fromEmail":"a@example.org","toEmail":"b@example.org","delivery":"live"}');
+        System.assertEquals('confirmation_required', result.get('errorCode'));
+        System.assertEquals(0, mock.seen.size());
+        mock.usageStatus = 401;
+        System.assertEquals('invalid', FairMailerTemplateController.checkConnection().get('issue'));
+        mock.usageStatus = 503;
+        System.assertEquals('unavailable', FairMailerTemplateController.checkConnection().get('issue'));
     }
 }

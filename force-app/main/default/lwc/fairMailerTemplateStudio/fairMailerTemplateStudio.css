@@ -25,3 +25,6 @@
     border: 0;
     display: block;
 }
+.sample { background:white; padding:2rem; border:1px solid #dbe5f2; border-top:4px solid #2563eb; border-radius:12px; width:min(90%, 440px); color:#475569; }
+.sample h2 { font-size:1.35rem; font-weight:700; margin:1rem 0 .5rem; color:#0f172a; }
+.sample small { display:block; margin-top:1.5rem; }

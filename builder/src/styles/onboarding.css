@@ -1,0 +1,223 @@
+.fm-welcome,
+.fm-resume {
+  background: #fff;
+  border: 1px solid #dce4ef;
+  border-radius: 16px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.fm-welcome {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 32px;
+  padding: clamp(20px, 3vw, 46px);
+  background: linear-gradient(115deg, #fff 44%, #eef5ff);
+}
+.fm-welcome h2 {
+  font-size: clamp(23px, 2.4vw, 34px);
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  margin: 10px 0 12px;
+}
+.fm-welcome p,
+.fm-setup p {
+  max-width: 54ch;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+.fm-welcome p[role='status'] {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.fm-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #2458bd;
+  margin-bottom: 6px;
+}
+.fm-steps-actions,
+.fm-resume,
+.fm-progress,
+.fm-checks > div,
+.fm-receipt > div,
+.fm-checks strong,
+.fm-welcome small,
+.fm-setup small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fm-steps-actions {
+  margin: 18px 0 14px;
+}
+.fm-welcome .fm-btn,
+.fm-setup .fm-btn {
+  min-height: 38px;
+  height: auto;
+  padding: 8px 14px;
+  text-decoration: none;
+  white-space: normal;
+}
+.fm-welcome small,
+.fm-setup small {
+  color: #52647a;
+  font-size: 12px;
+  flex-wrap: nowrap;
+}
+.fm-receipt {
+  width: 100%;
+  max-width: 425px;
+  justify-self: center;
+  background: white;
+  padding: 24px;
+  border: 1px solid #dce5f2;
+  border-radius: 14px;
+  box-shadow: 0 12px 32px #1e408810;
+}
+.fm-receipt > div,
+.fm-checks > div,
+.fm-resume {
+  justify-content: space-between;
+}
+.fm-receipt > div:first-child {
+  margin-bottom: 22px;
+}
+.fm-receipt > div:first-child span {
+  font-size: 11px;
+  background: #edf4ff;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: #2549a0;
+}
+.fm-receipt svg,
+.fm-checks svg {
+  color: #068363;
+}
+.fm-receipt h3 {
+  font-size: 19px;
+  margin: 10px 0 6px;
+  letter-spacing: -0.03em;
+}
+.fm-receipt p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #52647a;
+}
+.fm-receipt > div:last-child {
+  border-top: 1px solid #e5ecf4;
+  padding-top: 15px;
+  margin-top: 16px;
+}
+.fm-resume {
+  padding: 14px 18px;
+}
+.fm-setup {
+  width: min(520px, 95vw);
+  border: 0;
+  border-radius: 16px;
+  padding: 0;
+  color: var(--fm-text);
+  max-height: 94vh;
+  box-shadow: 0 24px 80px #0f172a44;
+}
+.fm-setup[open] {
+  display: flex;
+  flex-direction: column;
+}
+.fm-setup::backdrop {
+  background: #0f172a77;
+}
+.fm-setup .fm-modal-header {
+  border: 0;
+}
+.fm-setup .fm-modal-header h2 {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.fm-setup .fm-modal-footer {
+  padding: 14px 20px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.fm-setup .fm-modal-body > * {
+  flex-shrink: 0;
+}
+.fm-progress {
+  padding: 0 20px;
+}
+.fm-progress span {
+  flex: 1;
+  padding-top: 6px;
+  border-top: 3px solid #e2e8f0;
+  color: #53647a;
+  font-size: 12px;
+}
+.fm-progress .active {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+.fm-checks {
+  background: #f6f8fc;
+  border-radius: 10px;
+  padding: 6px 15px;
+}
+.fm-checks > div {
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.fm-checks > div + div {
+  border-top: 1px solid #e2e8f0;
+}
+.fm-setup summary {
+  cursor: pointer;
+  color: #475569;
+}
+.fm-setup a:not(.fm-btn) {
+  color: #1d4ed8;
+}
+.fm-setup .fm-modal-footer .fm-btn:first-child {
+  margin-right: auto;
+}
+.fm-connection-bar,
+.fm-library-toolbar,
+.fm-filter-chips,
+.fm-library-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .fm-welcome {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .fm-library {
+    padding: 14px;
+  }
+  .fm-first-run-head,
+  .fm-connection-bar,
+  .fm-library-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .fm-search-wide,
+  .fm-template-grid {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+  .fm-template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fm-receipt {
+    padding: 16px;
+  }
+  .fm-setup .fm-modal-footer {
+    padding: 10px;
+  }
+}

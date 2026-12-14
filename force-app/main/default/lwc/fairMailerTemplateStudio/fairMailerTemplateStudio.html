@@ -9,7 +9,12 @@
         <template lwc:else>
             <template lwc:if={isLoading}>
                 <div class="studio-loading">
-                    <lightning-spinner alternative-text="Loading FairMailer Studio" size="medium"></lightning-spinner>
+                    <div class="sample" role="status">
+                        <p>FairMailer · Sample email</p>
+                        <h2>Thanks for your order, Sarah!</h2>
+                        <p>Order #1042 · $129.00</p>
+                        <small>Opening your templates…</small>
+                    </div>
                 </div>
             </template>
             <template lwc:if={vfPageUrl}>

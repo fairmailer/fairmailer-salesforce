@@ -17,7 +17,8 @@ public with sharing class FairMailerTemplateController {
             'lexOrigin' => lexOrigin,
             'objects' => FairMailerSchemaService.getQueryableObjects(),
             'templates' => listTemplates(),
-            'currentUserEmail' => UserInfo.getUserEmail()
+            'currentUserEmail' => UserInfo.getUserEmail(),
+            'userId' => UserInfo.getUserId()
         };
     }
 
@@ -298,7 +299,15 @@ public with sharing class FairMailerTemplateController {
         if (String.isNotBlank(textBody)) message.put('text', textBody);
 
         String idemKey = 'sf-test-' + String.valueOf(Datetime.now().getTime());
-        FairMailerClient.ApiResponse res = FairMailerClient.sendEmail(message, idemKey);
+        // Only a deliberate live-send action may use the real delivery endpoint.
+        Boolean simulate = input.get('delivery') == 'test';
+        if (!simulate && (input.get('delivery') != 'live' || input.get('confirmed') != true)) {
+            return new Map<String,Object>{'accepted' => false, 'errorCode' => 'confirmation_required'};
+        }
+        FairMailerClient.ApiResponse res = simulate
+            ? FairMailerClient.request('POST', '/v1/emails/test', message,
+                new Map<String,String>{'Idempotency-Key' => idemKey}, new Set<Integer>{202})
+            : FairMailerClient.sendEmail(message, idemKey);
         if (res.ok) {
             return new Map<String, Object>{
                 'accepted' => true,
@@ -315,12 +324,16 @@ public with sharing class FairMailerTemplateController {
     @AuraEnabled(cacheable=false)
     public static Map<String, Object> checkConnection() {
         FairMailerClient.ApiResponse usageRes = FairMailerClient.getUsage();
-        if (!usageRes.ok) {
+        if (!usageRes.ok || usageRes.body == null) {
+            Boolean credentialIssue = usageRes.errorMessage != null && usageRes.errorMessage.toLowerCase().contains('credential');
             return new Map<String, Object>{
                 'connected' => false,
                 'domains' => new List<Object>(),
                 'needsManageScope' => usageRes.statusCode == 403,
-                'error' => usageRes.errorMessage
+                'issue' => usageRes.statusCode == 401 ? 'invalid' :
+                    usageRes.statusCode == 403 ? 'access' :
+                    credentialIssue ? 'credential' : 'unavailable',
+                'statusCode' => usageRes.statusCode
             };
         }
 
@@ -330,9 +343,14 @@ public with sharing class FairMailerTemplateController {
             for (Object dObj : (List<Object>) domRes.body.get('data')) {
                 if (dObj instanceof Map<String, Object>) {
                     Map<String, Object> dm = (Map<String, Object>) dObj;
+                    Object domainName = dm.get('domain') != null ? dm.get('domain') :
+                        dm.get('name') != null ? dm.get('name') : dm.get('id');
+                    if (domainName == null || dm.get('disabled') == true) continue;
+                    if (usageRes.body.get('key_domain') != null && usageRes.body.get('key_domain') != '' &&
+                        usageRes.body.get('key_domain') != domainName) continue;
                     domains.add(new Map<String, Object>{
-                        'domain' => dm.get('domain') != null ? dm.get('domain') : dm.get('name'),
-                        'status' => dm.get('status')
+                        'domain' => domainName,
+                        'status' => dm.get('verified') == true ? 'verified' : dm.get('status')
                     });
                 }
             }
@@ -340,6 +358,10 @@ public with sharing class FairMailerTemplateController {
 
         return new Map<String, Object>{
             'connected' => true,
+            'keyKind' => usageRes.body.get('key_kind'),
+            'keyScope' => usageRes.body.get('key_scope'),
+            'needsManageScope' => usageRes.body.get('key_scope') == 'read',
+            'domainsChecked' => domRes.ok && domRes.body != null && domRes.body.get('data') instanceof List<Object>,
             'plan' => usageRes.body != null ? usageRes.body.get('plan') : null,
             'remaining' => usageRes.body != null ? usageRes.body.get('remaining') : null,
             'limit' => usageRes.body != null ? usageRes.body.get('limit') : null,

@@ -41,9 +41,21 @@ Salesforce Lightning App ("FairMailer")
 
 ---
 
+## Connect from Email Templates
+
+The guided setup is included in the current source. The older 0.1.0 package below uses the original Setup Guide.
+
+1. Open **App Launcher → FairMailer → Email Templates**. Choose **Explore templates** to start a Salesforce draft without connecting, or **Connect FairMailer** to configure sync.
+2. Open [API keys](https://fairmailer.com/dashboard/keys?integration=salesforce). Review **Salesforce**, **Test**, **Manage** before creating the key. Manage can change other workspace resources. Keep this credential restricted to approved users.
+3. In Salesforce Setup, edit the FairMailer principal under **Named Credentials → External Credentials → FairMailer**. Save the key as the value of the authentication parameter named `ApiKey`. Do not paste secrets in Studio. Changing a shared credential affects existing users and Flows.
+4. An admin can assign **FairMailer Connect** to approved users who need access to the shared principal. Retain the **FairMailer Admin** or **FairMailer Send** permission set for the relevant actions. Existing principal mappings also work.
+5. Return to the tab. Studio rechecks access. Choose **Verify connection** to retry and **Try a sample email** to preview an order. Studio remembers only the setup step, previous connection indicator and last saved template ID for this user in this browser.
+
+If key type, permission or domain verification is unavailable, the test dialog offers a local preview. **Run simulation** requires a verified sender, a Test key with Manage access and a compatible FairMailer API. Use the workspace owner's email. **Send live email** needs a Live key and explicit confirmation. Check the delivery log after acceptance. These controls apply to the Studio test dialog. Existing Salesforce Flows operate independently.
+
 ## Before you start
 
-- A [FairMailer](https://fairmailer.com) workspace with a verified sender domain (or use `onboarding@fairmailer.com` for quick test sends to your workspace owner email).
+- A [FairMailer](https://fairmailer.com) workspace with a verified sender domain for API simulations and live delivery. The special onboarding sender can deliver real mail and is excluded from simulations.
 - A Salesforce org (Enterprise, Unlimited, or Developer Edition) and the Salesforce CLI (`sf`).
 - A FairMailer API key from **Dashboard → API keys**:
   - Use **`manage`** scope if you want to sync templates, import remote templates, and check domains/quota from the Email Template Studio.

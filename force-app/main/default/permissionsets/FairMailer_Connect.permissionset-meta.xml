@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>FairMailer Connect</label>
+    <description>Allow assigned users to use the shared FairMailer credential. Assign only after reviewing the key's scope.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <externalCredentialPrincipalAccesses>
+        <enabled>true</enabled>
+        <externalCredentialPrincipal>FairMailer-FairMailer</externalCredentialPrincipal>
+    </externalCredentialPrincipalAccesses>
+</PermissionSet>

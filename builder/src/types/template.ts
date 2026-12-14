@@ -229,12 +229,18 @@ export interface ConnectionInfo {
   domains: DomainInfo[];
   error?: string;
   needsManageScope?: boolean;
+  keyKind?: string;
+  keyScope?: string;
+  domainsChecked?: boolean;
+  statusCode?: number;
+  issue?: 'invalid' | 'access' | 'credential' | 'unavailable';
 }
 
 export interface BootstrapPayload {
   lexOrigin?: string;
   objects: SObjectOption[];
   templates: TemplateRecord[];
+  userId?: string;
   currentUserEmail: string;
   isStandalone: boolean;
 }
@@ -254,6 +260,8 @@ export interface SaveTemplateInput {
 }
 
 export interface SendTestEmailInput {
+  delivery: 'test' | 'live';
+  confirmed: boolean;
   fromEmail: string;
   toEmail: string;
   subject: string;

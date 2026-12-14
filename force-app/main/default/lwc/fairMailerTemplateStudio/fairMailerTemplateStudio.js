@@ -135,6 +135,7 @@ export default class FairMailerTemplateStudio extends LightningElement {
                     lexOrigin: this.bootstrapCache?.lexOrigin || '',
                     objects: this.bootstrapCache?.objects || [],
                     templates: this.bootstrapCache?.templates || [],
+                    userId: this.bootstrapCache?.userId,
                     currentUserEmail: this.bootstrapCache?.currentUserEmail || '',
                 };
             case 'LIST_TEMPLATES':

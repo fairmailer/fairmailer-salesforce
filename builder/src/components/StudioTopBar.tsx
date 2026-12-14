@@ -245,7 +245,7 @@ export const StudioTopBar: React.FC<StudioTopBarProps> = ({
               : 'Save in Salesforce and sync to FairMailer'
           }
         >
-          <Cloud size={14} /> {saving ? 'Saving...' : 'Save & Sync'}
+          <Cloud size={14} /> {saving ? 'Saving...' : !connection?.connected || connection.needsManageScope ? 'Connect to sync' : 'Save & Sync'}
         </button>
       </div>
     </header>

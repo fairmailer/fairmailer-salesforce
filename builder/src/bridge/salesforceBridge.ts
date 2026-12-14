@@ -285,7 +285,7 @@ class SalesforceBridge {
     return {
       objects: MOCK_OBJECTS,
       templates: seedStandaloneTemplates(),
-      currentUserEmail: 'admin@acme.example',
+      userId: 'preview', currentUserEmail: 'admin@acme.example',
       isStandalone: true,
     };
   }
@@ -425,7 +425,7 @@ class SalesforceBridge {
     }
     return {
       connected: true,
-      plan: 'Indie',
+      keyScope: 'manage', keyKind: 'test', domainsChecked: true, plan: 'Indie',
       remaining: 14820,
       limit: 15000,
       domains: [
