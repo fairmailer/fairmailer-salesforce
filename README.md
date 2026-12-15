@@ -4,7 +4,7 @@
 
 [1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
 
-**Unlocked Package (2GP) v0.1.0 (`04tgK000000gJkbQAE`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
+**Unlocked Package (2GP) v0.2.0 (`04tgK000000gbCrQAI`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
 
 [![Order confirmation in the visual email editor with Salesforce merge fields](docs/studio.png)](https://fairmailer.com/integrations/salesforce)
 
@@ -43,7 +43,7 @@ Salesforce Lightning App ("FairMailer")
 
 ## Connect from Email Templates
 
-The guided setup is included in the current source. The older 0.1.0 package below uses the original Setup Guide.
+The guided setup is included in the v0.2.0 Unlocked Package below and in the current source.
 
 1. Open **App Launcher → FairMailer → Email Templates**. Choose **Explore templates** to start a Salesforce draft without connecting, or **Connect FairMailer** to configure sync.
 2. Open [API keys](https://fairmailer.com/dashboard/keys?integration=salesforce). Review **Salesforce**, **Test**, **Manage** before creating the key. Manage can change other workspace resources. Keep this credential restricted to approved users.
@@ -65,15 +65,15 @@ If key type, permission or domain verification is unavailable, the test dialog o
 
 ## 1-Click Install (Unlocked Package)
 
-Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000gJkbQAE`, promoted 2GP Unlocked Package, upgradeable in place):
+Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000gbCrQAI`, promoted 2GP Unlocked Package, upgradeable in place):
 
-- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gJkbQAE)**
-- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gJkbQAE)**
+- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gbCrQAI)**
+- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gbCrQAI)**
 
 Or install in one command with Salesforce CLI (no `git clone` needed):
 
 ```sh
-sf package install --package 04tgK000000gJkbQAE --target-org my-org --wait 10
+sf package install --package 04tgK000000gbCrQAI --target-org my-org --wait 10
 ```
 
 After installation:
