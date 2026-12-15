@@ -7,6 +7,8 @@
         <application>FairMailer</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <classAccesses><apexClass>FairMailerActivity</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerDesign</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses>
         <apexClass>FairMailerBuilderPageController</apexClass>
         <enabled>true</enabled>
@@ -27,6 +29,17 @@
         <apexClass>FairMailerTemplateController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.RecordId__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.EmailId__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Template__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.EventKey__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Scheduled__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Company__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Color__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Logo__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Footer__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Key__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>FairMailer_Template__c.Design_JSON__c</field>
@@ -72,6 +85,8 @@
         <field>FairMailer_Template__c.Variables_JSON__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>FairMailer_Activity__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>FairMailer_Brand__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions>
         <allowCreate>true</allowCreate>
         <allowDelete>true</allowDelete>

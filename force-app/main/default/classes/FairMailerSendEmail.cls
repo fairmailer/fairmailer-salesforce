@@ -35,6 +35,12 @@ public with sharing class FairMailerSendEmail {
         public String scheduledAt;
         @InvocableVariable(label='Tags (JSON object)' description='Optional JSON object of tags, e.g. {"flow":"order-confirmation"}')
         public String tagsJson;
+        @InvocableVariable(label='Linked Salesforce File version ID')
+        public String fileVersionId;
+        @InvocableVariable(label='Append product rows to inline email')
+        public Boolean includeItems;
+        @InvocableVariable(label='Attach PDF from inline subject and plain text')
+        public Boolean attachPdf;
     }
 
     public class Result {
@@ -65,6 +71,7 @@ public with sharing class FairMailerSendEmail {
         Long started = System.currentTimeMillis();
         Map<String, List<String>> templateVariablesBySlug = loadTemplateVariableLists(requests);
 
+        List<FairMailer_Activity__c> logs = new List<FairMailer_Activity__c>();
         List<Result> results = new List<Result>();
         List<Request> later = new List<Request>();
         for (Request request : requests) {
@@ -74,9 +81,12 @@ public with sharing class FairMailerSendEmail {
                 waiting.deferred = true;
                 results.add(waiting);
             } else {
-                results.add(submit(request, templateVariablesBySlug));
+                Result sent = submit(request, templateVariablesBySlug);
+                results.add(sent);
+                logs.add(FairMailerActivity.logEntry(request,sent));
             }
         }
+        FairMailerActivity.logAll(logs);
         if (!later.isEmpty()) {
             System.enqueueJob(new Background(later, 1));
         }
@@ -84,7 +94,7 @@ public with sharing class FairMailerSendEmail {
     }
 
     private static Boolean outOfRoom(Long started) {
-        return Limits.getCallouts() >= Limits.getLimitCallouts()
+        return Limits.getQueries() + 8 >= Limits.getLimitQueries() || Limits.getCallouts() >= Limits.getLimitCallouts()
             || System.currentTimeMillis() - started > TIME_BUDGET_MS;
     }
 
@@ -200,6 +210,11 @@ public with sharing class FairMailerSendEmail {
             }
         }
 
+        try {
+            FairMailerActivity.enrich(request, message);
+        } catch (Exception e) {
+            return failed(result,'invalid_attachment','Check record, file size, permissions, product rows and inline message.',false);
+        }
         FairMailerClient.ApiResponse res = FairMailerClient.sendEmail(message, request.idempotencyKey);
         if (res.ok) {
             result.accepted = true;
@@ -239,6 +254,7 @@ public with sharing class FairMailerSendEmail {
         public void execute(QueueableContext context) {
             Long started = System.currentTimeMillis();
             Map<String, List<String>> templateVars = loadTemplateVariableLists(requests);
+            List<FairMailer_Activity__c> logs = new List<FairMailer_Activity__c>();
             List<Request> remaining = new List<Request>();
             List<Request> again = new List<Request>();
             for (Request request : requests) {
@@ -247,6 +263,7 @@ public with sharing class FairMailerSendEmail {
                     continue;
                 }
                 Result result = submit(request, templateVars);
+                logs.add(FairMailerActivity.logEntry(request,result));
                 if (result.accepted) continue;
                 if (result.retryable && attempt < 3) {
                     again.add(request);
@@ -255,6 +272,7 @@ public with sharing class FairMailerSendEmail {
                     System.debug(LoggingLevel.ERROR, 'FairMailer send failed: ' + result.errorCode);
                 }
             }
+            FairMailerActivity.logAll(logs);
             Boolean retrying = remaining.isEmpty() && !again.isEmpty();
             remaining.addAll(again);
             // A queueable may start only one child job.

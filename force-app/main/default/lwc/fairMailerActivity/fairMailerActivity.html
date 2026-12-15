@@ -1,0 +1,44 @@
+<template>
+ <lightning-card title="FairMailer" icon-name="standard:email">
+  <div class="slds-p-horizontal_medium slds-p-bottom_medium">
+   <p role="status">{notice}</p>
+   <template lwc:if={busy}><p class="slds-p-around_small">Working…</p></template>
+   <template lwc:if={data}>
+    <template lwc:if={editing}>
+     <lightning-input type="email" name="sender" label="Verified sender" value={draft.sender} required onchange={change} disabled={busy}></lightning-input>
+     <lightning-input type="email" name="recipient" label="To" value={draft.recipient} required onchange={change} disabled={busy}></lightning-input>
+     <lightning-combobox label="Synced template" name="templateSlug" options={templates} value={draft.templateSlug} onchange={change} disabled={busy}></lightning-combobox>
+     <template lwc:if={draft.templateSlug}><p>Uses the current synced template and accessible fields on this record. Review the template in Studio before sending.</p></template>
+     <template lwc:else>
+      <lightning-input label="Subject" required name="subject" maxlength="255" value={draft.subject} onchange={change} disabled={busy}></lightning-input>
+      <lightning-textarea label="Message" required name="textBody" maxlength="6000" value={draft.textBody} onchange={change} disabled={busy}></lightning-textarea>
+      <template lwc:if={supportsRows}><lightning-input type="checkbox" label="Include product names, quantities and totals (1–50 lines)" name="includeItems" checked={draft.includeItems} onchange={change} disabled={busy}></lightning-input></template>
+      <lightning-input type="checkbox" name="attachPdf" label="Attach PDF summary of this message" checked={draft.attachPdf} onchange={change} disabled={busy}></lightning-input>
+     </template>
+     <lightning-combobox name="fileVersionId" label="Salesforce File · 500 KB combined limit" options={files} value={draft.fileVersionId} onchange={change} disabled={busy}></lightning-combobox>
+     <lightning-input type="datetime" label="Send later (optional, within 72 hours)" name="scheduledAt" value={draft.scheduledAt} onchange={change} disabled={busy}></lightning-input>
+     <lightning-input class="slds-m-vertical_medium" type="checkbox" name="confirm" label="I authorize sharing this message and attachments with FairMailer and sending to this recipient. Live keys deliver real mail." checked={confirmed} onchange={change} disabled={busy}></lightning-input>
+     <lightning-button label="Cancel" onclick={cancel} disabled={busy}></lightning-button>
+     <lightning-button variant="brand" label={button} onclick={submit} disabled={disabled}></lightning-button>
+    </template>
+    <template lwc:else>
+     <lightning-button variant="brand" label="New email" onclick={start} disabled={busy}></lightning-button>
+     <h3 class="slds-text-heading_small slds-m-top_medium">Email activity</h3>
+     <template lwc:if={hasRows}>
+      <article class="slds-p-vertical_small slds-border_bottom" key={row.Id} for:each={rows} for:item="row">
+       <strong>{row.label}</strong> · {row.Status__c}
+       <div><lightning-formatted-date-time value={row.CreatedDate} hour="2-digit" minute="2-digit" day="numeric" month="short"></lightning-formatted-date-time></div>
+       <template lwc:if={row.Scheduled__c}>Scheduled for {row.Scheduled__c}</template>
+       <template lwc:if={row.EmailId__c}>
+        <a href={row.url} target="_blank" rel="noopener noreferrer">Delivery log ↗</a>
+        <lightning-button variant="base" label="Refresh status" data-id={row.Id} onclick={check} disabled={busy} class="slds-m-left_small"></lightning-button>
+       </template>
+       <template lwc:if={row.canReuse}><lightning-button variant="base" label="Resend template" data-slug={row.Template__c} onclick={start} class="slds-m-left_small" disabled={busy}></lightning-button></template>
+      </article>
+     </template>
+     <template lwc:else><p>No messages visible yet. Send one or pass this record ID from Flow.</p></template>
+    </template>
+   </template>
+  </div>
+ </lightning-card>
+</template>

@@ -221,3 +221,89 @@
     padding: 10px;
   }
 }
+.fm-desk {
+  margin: 20px 0;
+}
+.fm-desk-heading,
+.fm-picks strong,
+.fm-picks small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fm-desk-heading h2 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.fm-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 6px;
+}
+.fm-picks button {
+  background: white;
+  padding: 18px;
+  text-align: left;
+  color: #475569;
+  border: 1px solid #dce4ef;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.fm-picks button:hover {
+  border-color: #2563eb;
+  box-shadow: 0 4px 20px #1838600c;
+}
+.fm-picks strong {
+  color: #102143;
+  font-size: 15px;
+  margin: 12px 0 6px;
+  justify-content: space-between;
+}
+.fm-picks small {
+  color: #215bc5;
+  font-weight: 600;
+  font-size: 12px;
+}
+.fm-recipe {
+  width: min(610px, 96vw);
+}
+.fm-recipe label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  min-width: 0;
+}
+.fm-recipe :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ccd6e4;
+  padding: 9px;
+  border-radius: 7px;
+  color: #102143;
+  background: #fff;
+}
+.fm-recipe textarea {
+  min-height: 86px;
+}
+.fm-recipe input[type='color'] {
+  height: 42px;
+  padding: 3px;
+}
+.fm-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fm-recipe .fm-steps-actions {
+  margin: 0;
+  justify-content: flex-end;
+}
+@media (max-width: 680px) {
+  .fm-picks,
+  .fm-grid2 {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,3 +1,6 @@
+import brand from '@salesforce/apex/FairMailerDesign.brand';
+import saveBrand from '@salesforce/apex/FairMailerDesign.saveBrand';
+import draft from '@salesforce/apex/FairMailerDesign.draft';
 import { LightningElement } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import getBootstrapData from '@salesforce/apex/FairMailerTemplateController.getBootstrapData';
@@ -164,6 +167,12 @@ export default class FairMailerTemplateStudio extends LightningElement {
                 return importRemoteTemplates();
             case 'SEND_TEST_EMAIL':
                 return sendTestEmail({ payloadJson: JSON.stringify(payload) });
+            case 'BRAND':
+                return brand();
+            case 'SAVE_BRAND':
+                return saveBrand({company:payload.company,logo:payload.logo,color:payload.color,footer:payload.footer});
+            case 'DRAFT':
+                return draft({brief:payload.brief});
             case 'CHECK_CONNECTION':
                 return checkConnection();
             case 'TOAST':

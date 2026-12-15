@@ -2,7 +2,7 @@
 
 **Open-source transactional email integration for Salesforce Flow and Apex.** Design responsive emails in a drag-and-drop editor, personalize them with Salesforce fields and send them through the FairMailer Email API.
 
-[1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
+[1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Automation workspace](#automation-workspace) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
 
 **Unlocked Package (2GP) v0.2.0 (`04tgK000000gbCrQAI`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
 
@@ -23,6 +23,33 @@
 - **Zero secrets in Apex or Flow**: your FairMailer API key is stored encrypted in a Salesforce **External Credential** (`FairMailer`).
 
 ---
+
+## Automation workspace
+
+Use the [source install](#install-from-source-via-salesforce-cli) for this workspace. The v0.2.0 installer includes the editor and guided connection. Its Flow setup is manual.
+
+[![Twelve starter automations in Email Templates](docs/automation-workspace.png)](https://fairmailer.com/integrations/salesforce#use-cases)
+
+### Build a draft
+
+1. Open **FairMailer → Email Templates**. Choose **Brand kit** to set the company name, HTTPS logo, accent color and footer for new automation designs. This is shared across the org. Existing designs stay unchanged.
+2. Select a [starter workflow](https://fairmailer.com/integrations/salesforce#use-cases) or choose **Custom automation**. Check the object, recipient field, trigger, sender and unique template slug. The invoice, appointment and opportunity contact examples assume custom fields. The quote example requires Quotes.
+3. Choose **Download draft Flow** before opening the editor. The XML references the slug. Select **Design template**, review merge fields and preview with sample data. Save and sync using the same slug.
+4. Put the downloaded file under `force-app/main/default/flows/` in your Salesforce project. Validate it in a sandbox with `sf project deploy start --dry-run --source-dir force-app/main/default/flows --target-org my-sandbox`. Deploy the reviewed file to that sandbox as a draft. The gallery never installs or activates Flows.
+5. In Flow Builder add eligibility checks, a fault path and handling for empty addresses. Adjust the event key for repeat events such as reopening and resolving the same case. Check any scheduled path after a date change or cancellation. Test with controlled records and a Test key before authorizing live delivery.
+
+### Send from a record
+
+An admin can add **FairMailer Email Activity** to a Lightning record page or add **FairMailer Email** to the Salesforce Mobile and Lightning Experience Actions section of a Contact, Lead, Account, Case, Opportunity or Order layout. Review access with the **FairMailer Send** or **FairMailer Admin** permission set and approved credential principal access.
+
+- Select **New email**, review the recipient and sender, then choose a synced template or write a message. You can schedule up to 72 hours ahead. Review the confirmation before sending.
+- Attach the latest version of a linked Salesforce File. An inline message can also include a PDF summary and 1–50 accessible product lines from an Order, Quote or Opportunity. The combined attachment limit is 500,000 bytes. The Flow inputs are `fileVersionId`, `attachPdf` and `includeItems`. Add them explicitly to the action when needed.
+- The component shows up to 30 accessible FairMailer activity entries for the record. Flow requests need a record ID and idempotency key. The private activity object stores delivery metadata and a hashed event key. It omits recipients, message bodies and file contents.
+- Choose **Refresh status** to check delivery or bounce status. This requires API read access. Check the delivery log before retrying an uncertain send. An unchanged retry keeps its request ID while the editor stays open. **Resend template** starts a new request with the current design and record data. Review the address and select attachments again.
+
+### Optional AI drafts
+
+An admin can configure a separate Salesforce Named Credential named `FairMailer_AI` at `https://api.openai.com` with bearer authentication via an External Credential. Restrict principal access to approved users. Keep secrets out of the repository, Studio and prompts. **Draft with AI** sends the entered brief to the OpenAI Responses API using `gpt-4.1-mini` with `store: false`. Provider charges and data handling terms apply. Use a generic brief without customer data. Review the subject and body before saving. Manual drafting works without this credential.
 
 ## Architecture
 
@@ -109,6 +136,7 @@ Prefer to review or deploy from source code directly?
      --source-dir force-app \
      --target-org my-sandbox \
      --test-level RunSpecifiedTests \
+     --tests FairMailerWorkspaceTest \
      --tests FairMailerSendEmailTest \
      --tests FairMailerSchemaServiceTest \
      --tests FairMailerTemplateControllerTest

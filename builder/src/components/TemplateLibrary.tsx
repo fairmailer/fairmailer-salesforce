@@ -1,3 +1,4 @@
+import { AutomationDesk } from './AutomationDesk';
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -154,6 +155,7 @@ export const TemplateLibrary: React.FC<TemplateLibraryProps> = ({
           retry={onRefreshConnection}
         />
       )}
+      <AutomationDesk openEditor={onPickStarter} slugs={templates.map(t=>t.slug)}/>
       {recent && (
         <div className="fm-resume">
           <span>

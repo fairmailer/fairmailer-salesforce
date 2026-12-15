@@ -205,7 +205,22 @@ function saveStandaloneTemplates(list: TemplateRecord[]): void {
   }
 }
 
+export interface Brand { company: string; logo: string; color: string; footer: string }
+
 class SalesforceBridge {
+  async getBrand(): Promise<Brand|null> {
+    if (this.isSalesforce) return this.callParent('BRAND');
+    return JSON.parse(localStorage.getItem('fm:demo-brand') || 'null');
+  }
+  async saveBrand(brand:Brand): Promise<void> {
+    if (this.isSalesforce) return this.callParent('SAVE_BRAND', brand);
+    localStorage.setItem('fm:demo-brand',JSON.stringify(brand));
+  }
+  async draft(brief:string):Promise<string> {
+    if (!this.isSalesforce) throw new Error('Requires Salesforce');
+    return this.callParent('DRAFT',{brief});
+  }
+
   private readonly lexOrigin: string | null;
   private readonly channelToken: string;
   private readonly pending = new Map<string, PendingCall>();
