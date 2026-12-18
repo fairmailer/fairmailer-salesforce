@@ -222,3 +222,19 @@ npm run deploy:validate
 ## License
 
 MIT — see [LICENSE](LICENSE). Salesforce is a trademark of Salesforce, Inc. FairMailer is independent.
+
+---
+
+## Why FairMailer for Salesforce · Pricing & Scope
+
+- **Problems solved:**
+  - Bypass Salesforce's **5,000/day external single email limit** (`SINGLE_EMAIL_LIMIT_EXCEEDED`) without purchasing Marketing Cloud ([guide](https://fairmailer.com/salesforce/single-email-limit-exceeded)).
+  - Handle **`System.CalloutException: You have uncommitted work pending`** cleanly with async Flow paths and automatic `Queueable` overflow above 100 callouts.
+  - Meet **2026 Salesforce DKIM & domain verification requirements** with **0 root SPF lookups** via an aligned `MAIL FROM` subdomain ([domain verification guide](https://fairmailer.com/salesforce/email-domain-verification) · [free SPF generator](https://fairmailer.com/tools/spf-generator)).
+- **FairMailer API pricing (hard spend caps, $0 automatic overage fees):**
+  - **Free:** `$0/mo` — 1,000 live emails/mo (50/day, 14-day delivery logs after DNS domain verification).
+  - **Indie:** `$5/mo` — 15,000 emails/mo, 30-day logs.
+  - **Startup:** `$10/mo` — 35,000 emails/mo, 30-day logs.
+  - **Growth:** `$25/mo` — 80,000 emails/mo, 30-day logs.
+  - **Enterprise:** `$69/mo` — 200,000 emails/mo, 30-day logs.
+- **Scope & Compliance:** Strictly for **transactional email** (no bulk marketing blasts or cold outreach). FairMailer does **not** hold HIPAA BAA, PCI DSS, or SOC 2 Type II certifications today. See [SECURITY.md](SECURITY.md) and [fairmailer.com/policies](https://fairmailer.com/policies).
