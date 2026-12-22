@@ -195,7 +195,7 @@ System.debug(results[0].deferred ? 'Deferred' :
 
 **Can I use an external email API from Flow?** The invocable action calls FairMailer with a Named Credential. For inline messages, supply a subject and a text or HTML body instead of a template slug. Review what customer data leaves Salesforce before enabling the Flow.
 
-**Can I send more than 5,000 emails a day?** External delivery has its own quotas. See [Salesforce limits and provider comparison](docs/delivery-options.md) before planning volume.
+**Can I send more than 5,000 emails a day?** External delivery has its own quotas. See [Salesforce limits and provider comparison](docs/delivery-options.md) before planning volume. Use the [daily quota calculator](https://fairmailer.com/salesforce/email-limits#calculator) to check the remaining allowance for your send method.
 
 **What does it cost?** The integration is MIT licensed. [FairMailer plans and quotas](https://fairmailer.com/pricing) apply to live sends.
 

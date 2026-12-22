@@ -14,6 +14,28 @@ For an order confirmation, first decide where to manage the template, which syst
 
 FairMailer submits an HTTP request to an external provider. It does not increase the native allowance. Salesforce callout, execution and asynchronous limits still apply, along with [FairMailer quotas](https://fairmailer.com/pricing). Check both peak event rates and monthly totals. At 6,000 one-recipient confirmations per day for 30 days, budget for 180,000 messages before retries or copies.
 
+## Check capacity before a send
+
+Read the [Salesforce REST limits resource](https://developer.salesforce.com/docs/platform/api-rest/guide/resources-limits.html) from an authenticated Salesforce CLI session. Replace the alias with your sandbox alias. This read-only command needs no API key from FairMailer.
+
+```sh
+sf api request rest /services/data/v62.0/limits --target-org my-sandbox
+```
+
+| Planned delivery | Value to check |
+| --- | --- |
+| Apex single email to external addresses | `SingleEmail.Remaining` |
+| Flow email alert | `DailyWorkflowEmails.Remaining` and the applicable external single email allowance |
+| List Email | `MassEmail.Remaining` |
+
+For 80 orders with one buyer and one external CC each, count 160 addresses. A balance of 120 covers 60 complete orders. Save the remaining 20 as pending before the sending transaction, then reconcile accepted sends before retrying. The balance can change while other jobs run. For another batch size, use the [Salesforce email limits calculator](https://fairmailer.com/salesforce/email-limits#calculator). Enter counts only. Keep recipient addresses and credentials in Salesforce.
+
+## Evaluating a change from MassMailer
+
+Compare one real workflow in a sandbox before switching. Try a duplicate event, a recipient who opted out of marketing and a simulated delivery failure. Decide who owns suppression history and how your team will find prior delivery records. Keep only one live trigger for each event.
+
+Separate the base subscription, sender and reporting licenses, onboarding and sandbox charges. The [FairMailer comparison of MassMailer alternatives](https://fairmailer.com/compare/massmailer#alternatives) covers four options and includes a USD quote calculator. Verify that a proposed replacement supports your reporting and journey requirements before comparing prices.
+
 ## Switching from SendGrid
 
 For a [SendGrid dynamic template](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send), inventory the variables in each personalization. Recreate the design in Studio, map each value to an accessible field or JSON override, then compare the rendered messages with sample records. Test duplicate events and missing fields before switching the Flow. Enable one delivery path per event to avoid duplicate mail.
