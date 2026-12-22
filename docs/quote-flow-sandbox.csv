@@ -1,0 +1,11 @@
+case,fixture_change_from_approved_baseline,expected_decision,expected_simulated_actions,actual_decision,actual_simulated_actions,evidence_reference
+A,Approved current PDF,READY,1,,,
+B,Approval withdrawn after scheduling,REVIEW,0,,,
+C,Version 3 uploaded after approval of version 2,REVIEW,0,,,
+D,Only a link to Q2 exists for the approved document,BLOCK,0,,,
+E,Approved version belongs to D2 instead of D1,BLOCK,0,,,
+F,Version file type is not PDF,BLOCK,0,,,
+G,Earlier attempt already accepted for this revision,SKIP,0,,,
+H,Earlier attempt has an unknown outcome,RECONCILE,0,,,
+I,420000 byte PDF and 80000 byte summary at 500000 byte cap,READY,1,,,
+J,420000 byte PDF and 80001 byte summary at 500000 byte cap,RESIZE,0,,,
