@@ -1,0 +1,11 @@
+case,control,synthetic_scenario,acceptance_criterion,evidence_to_collect,current_result,candidate_result,owner,evidence_reference
+01,Email limits,80 orders with two external recipients each and 120 slots left,Plan 60 complete orders and defer 20. Keep copies with each order.,Capacity snapshot and deferred count,,,,
+02,List Email,600 eligible contacts with 350 mass recipients left,Identify a shortfall of 250. Do not combine the separate single email balance.,Mass allocation and recipient count,,,,
+03,Consent,A contact opts out after audience selection,Exclude the contact before marketing delivery.,Suppression reason and timestamp,,,,
+04,Duplicate records,A lead and a contact share a mailbox in one campaign,Apply the approved deduplication policy before submission.,Eligible and suppressed counts,,,,
+05,File access,The approved file belongs to a different quote,Block the attachment and flag the record for review.,Decision and mock invocation count,,,,
+06,Unknown outcome,A timeout follows a simulated provider acceptance,Reconcile the provider ID before retrying.,Event key and simulated status,,,,
+07,Rollback,An old trigger and its replacement both qualify for the same record,Activate only one route and suppress previously accepted events.,Enabled trigger and event history,,,,
+08,Reporting,A user with reporting access tries to send a campaign,Allow the required reports and deny the send.,Permission check and role cost,,,,
+09,Renewal,Monthly quote USD 165 plus USD 300 once versus USD 179 monthly,Compare 2280 versus 2148 in year one and 1980 versus 2148 at renewal.,Dated quote and included services,,,,
+10,Volume,A planned campaign has 50000 eligible recipients and a daily budget of 8000,Allow at least seven sending days if the full budget is available. Recheck opt-outs daily.,Capacity approval and schedule,,,,

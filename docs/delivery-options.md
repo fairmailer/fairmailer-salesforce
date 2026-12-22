@@ -32,6 +32,10 @@ For 80 orders with one buyer and one external CC each, count 160 addresses. A ba
 
 ## Evaluating a change from MassMailer
 
+[Download the Salesforce email provider evaluation worksheet](email-provider-evaluation.csv) to compare the current system with a candidate in ten scenarios. Use synthetic records and mock the send action. No live campaign or account is required. The prices and volumes are test inputs.
+
+For each system, record Pass, Fail, Untested or Out of scope. Agree on required controls before running the tests. An untested opt-out, attachment or duplicate-send control should block a live pilot if it applies to the workflow. Keep customer records and provider credentials out of the worksheet. Compare costs only after checking the required controls.
+
 Compare one real workflow in a sandbox before switching. Try a duplicate event, a recipient who opted out of marketing and a simulated delivery failure. Decide who owns suppression history and how your team will find prior delivery records. Keep only one live trigger for each event.
 
 Separate the base subscription, sender and reporting licenses, onboarding and sandbox charges. The [FairMailer comparison of MassMailer alternatives](https://fairmailer.com/compare/massmailer#alternatives) covers four options and includes a USD quote calculator. Verify that a proposed replacement supports your reporting and journey requirements before comparing prices.
