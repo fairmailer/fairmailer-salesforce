@@ -11,19 +11,23 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { Braces, Layers } from 'lucide-react';
-import { salesforceBridge } from './bridge/salesforceBridge';
-import { BlocksPalette } from './components/BlocksPalette';
+import { salesforceBridge, type Brand } from './bridge/salesforceBridge';
+import { AppHeader, Logo, type Page } from './components/AppHeader';
+import { AutomationsPage } from './components/AutomationsPage';
+import { BlocksPalette, blockLabel } from './components/BlocksPalette';
+import { BrandPage } from './components/BrandPage';
 import { EmailCanvas, type SelectedTarget } from './components/EmailCanvas';
 import { InspectorPanel } from './components/InspectorPanel';
-import { MergeFieldsPanel } from './components/MergeFieldsPanel';
 import { PreviewPane } from './components/PreviewPane';
 import { SendTestModal } from './components/SendTestModal';
 import { SetupGuideModal } from './components/SetupGuideModal';
 import { StarterGalleryModal } from './components/StarterGalleryModal';
 import { StudioTopBar, type StudioViewMode } from './components/StudioTopBar';
 import { TemplateLibrary } from './components/TemplateLibrary';
+import { FieldProvider } from './components/TokenField';
+import { ConfirmDialog, type Confirmation } from './components/ui';
 import { UseInFlowModal } from './components/UseInFlowModal';
+import { Clouds, Welcome } from './components/Welcome';
 import {
   applySampleValues,
   compileEmailHtml,
@@ -40,7 +44,8 @@ import {
   nextBlockId,
   type StarterPreset,
 } from './data/starters';
-import { OrderPreview } from './components/Welcome';
+import { defaultBrand } from './data/automations';
+import { exampleValues, fieldLabel, suggestedFields } from './data/fieldLabels';
 import { preferences, sampleOrder } from './state/onboarding';
 import { useHistory } from './state/useHistory';
 import type {
@@ -98,6 +103,24 @@ function cloneBlockWithNewIds(block: EmailBlock): EmailBlock {
   return copy;
 }
 
+/** Starter copy mentions Contact and Order fields, which stay empty when the email uses another object. */
+function newBlock(type: BlockType, brandColor: string, fields: MergeFieldOption[]): EmailBlock {
+  const block = createBlock(type, brandColor);
+  if (block.type === 'heading') return { ...block, text: 'New heading' };
+  if (block.type === 'text') return { ...block, text: 'Write your message here.' };
+  if (block.type === 'callout') return { ...block, body: 'Add a detail people should notice.' };
+  if (block.type === 'html') return { ...block, html: '<p style="margin:0;font-size:14px;">Your HTML</p>' };
+  if (block.type === 'keyValue') {
+    const rows = suggestedFields(fields, 3).map((f) => ({
+      id: nextBlockId('row'),
+      label: fieldLabel(f.mergeToken.replace(/[{}]/g, ''), fields),
+      value: f.mergeToken,
+    }));
+    return { ...block, rows: rows.length ? rows : [{ id: nextBlockId('row'), label: 'Label', value: 'Value' }] };
+  }
+  return block;
+}
+
 export const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -115,7 +138,10 @@ export const App: React.FC = () => {
   const [seeding, setSeeding] = useState(false);
 
   // Navigation & modals
-  const [screen, setScreen] = useState<'library' | 'editor'>('library');
+  const [page, setPage] = useState<Page>('templates');
+  const [editing, setEditing] = useState(false);
+  const [ask, setAsk] = useState<Confirmation | null>(null);
+  const [brand, setBrand] = useState<Brand>(defaultBrand);
   const [starterModalOpen, setStarterModalOpen] = useState(false);
   const [sendTestOpen, setSendTestOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -136,21 +162,17 @@ export const App: React.FC = () => {
   const [targetObject, setTargetObject] = useState('Contact');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('Local');
   const [customText, setCustomText] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [detailsChanged, setDetailsChanged] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Studio UI state
-  const [leftTab, setLeftTab] = useState<'blocks' | 'merge'>('blocks');
   const [viewMode, setViewMode] = useState<StudioViewMode>('edit');
-  const [useSamplePreview, setUseSamplePreview] = useState(false);
   const [previewRecordLabel, setPreviewRecordLabel] = useState<string | null>(null);
   const [selected, setSelected] = useState<SelectedTarget | null>(null);
   const [fields, setFields] = useState<MergeFieldOption[]>([]);
   const [fieldsLoading, setFieldsLoading] = useState(false);
   const [sampleValues, setSampleValues] = useState<Record<string, string>>({});
   const [dragLabel, setDragLabel] = useState<string | null>(null);
-
-  const activeInputInserterRef = useRef<((token: string) => void) | null>(null);
 
   const {
     state: doc,
@@ -161,6 +183,10 @@ export const App: React.FC = () => {
     canUndo,
     canRedo,
   } = useHistory<EmailDocument>(STARTER_PRESETS[5].document());
+  // Undoing back to the saved design counts as saved again.
+  const savedDoc = useRef(doc);
+  const dirty = detailsChanged || doc !== savedDoc.current;
+
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -228,6 +254,12 @@ export const App: React.FC = () => {
         setIsStandalone(boot.isStandalone);
         setLoading(false);
         void refreshConnection();
+        salesforceBridge
+          .getBrand()
+          .then((b) => {
+            if (b && active) setBrand(b);
+          })
+          .catch(() => {});
       } catch (err) {
         if (!active) return;
         setBootError(err instanceof Error ? err.message : 'Failed to initialize FairMailer Studio');
@@ -240,7 +272,7 @@ export const App: React.FC = () => {
   }, [refreshConnection]);
 
   useEffect(() => {
-    if (screen !== 'editor') return;
+    if (!editing) return;
     setPreviewRecordLabel(null);
     if (!targetObject) {
       setFields([]);
@@ -262,18 +294,9 @@ export const App: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [screen, targetObject]);
+  }, [editing, targetObject]);
 
   const compiledHtml = useMemo(() => compileEmailHtml(doc, { preheader }), [doc, preheader]);
-
-  const compiledPreviewHtml = useMemo(
-    () =>
-      compileEmailHtml(doc, {
-        preheader,
-        sampleValues: useSamplePreview ? sampleValues : undefined,
-      }),
-    [doc, preheader, useSamplePreview, sampleValues]
-  );
 
   const autoText = useMemo(() => compileEmailText(doc), [doc]);
   const finalText = customText !== null ? customText : autoText;
@@ -281,6 +304,18 @@ export const App: React.FC = () => {
   const detectedVariables = useMemo(
     () => extractVariables(subject, preheader, compiledHtml, finalText),
     [subject, preheader, compiledHtml, finalText]
+  );
+
+  // Examples stand in until a record is chosen. Fields from another object stay missing, as they would when sending.
+  const previewValues = useMemo(() => {
+    const own = detectedVariables.filter((v) => !v.includes('.') || v.startsWith(`${targetObject}.`));
+    const base = previewRecordLabel ? own.filter((v) => !v.includes('.')) : own;
+    return { ...exampleValues(base), ...sampleValues };
+  }, [detectedVariables, sampleValues, targetObject, previewRecordLabel]);
+
+  const previewHtml = useMemo(
+    () => compileEmailHtml(doc, { preheader, sampleValues: previewValues }),
+    [doc, preheader, previewValues]
   );
 
   const selectedBlock: EmailBlock | null = useMemo(() => {
@@ -312,14 +347,15 @@ export const App: React.FC = () => {
     setTargetObject(preset.targetObject);
     setSyncStatus('Local');
     setCustomText(null);
-    resetDoc(preset.document());
+    const fresh = preset.document();
+    savedDoc.current = fresh;
+    resetDoc(fresh);
     setSelected(null);
     setPreviewRecordLabel(null);
-    setUseSamplePreview(false);
     setViewMode('edit');
-    setDirty(true);
+    setDetailsChanged(true);
     setStarterModalOpen(false);
-    setScreen('editor');
+    setEditing(true);
   };
 
   const openEditorWithRecord = (tpl: TemplateRecord) => {
@@ -336,13 +372,13 @@ export const App: React.FC = () => {
     setSyncStatus(tpl.syncStatus);
     const auto = compileEmailText(parsedDoc);
     setCustomText(tpl.text && tpl.text.trim() !== auto.trim() ? tpl.text : null);
+    savedDoc.current = parsedDoc;
     resetDoc(parsedDoc);
     setSelected(null);
     setPreviewRecordLabel(null);
-    setUseSamplePreview(false);
     setViewMode('edit');
-    setDirty(false);
-    setScreen('editor');
+    setDetailsChanged(false);
+    setEditing(true);
   };
 
   const handleSeedStarters = async () => {
@@ -370,7 +406,7 @@ export const App: React.FC = () => {
         created.push(saved);
       }
       setTemplates((prev) => [...created, ...prev]);
-      showBanner('success', `Loaded ${created.length} recommended Salesforce starter templates.`);
+      showBanner('success', `Added ${created.length} starters.`);
       salesforceBridge.toast('success', 'Starters loaded', '3 templates added to your org.');
     } catch (err) {
       showBanner('error', err instanceof Error ? err.message : 'Failed to load starters');
@@ -380,7 +416,7 @@ export const App: React.FC = () => {
   };
 
   const handleDuplicateTemplate = (tpl: TemplateRecord) => {
-    const copyName = `${tpl.name} Copy`;
+    const copyName = `${tpl.name} copy`;
     const copySlug = slugifyName(`${tpl.slug}-copy-${Date.now().toString(36).slice(-3)}`);
     openEditorWithRecord({
       ...tpl,
@@ -389,15 +425,14 @@ export const App: React.FC = () => {
       slug: copySlug,
       syncStatus: 'Local',
     });
-    setDirty(true);
+    setDetailsChanged(true);
   };
 
   const handleDeleteTemplate = async (tpl: TemplateRecord) => {
-    if (!window.confirm(`Delete template "${tpl.name}"?`)) return;
     try {
       await salesforceBridge.deleteTemplate(tpl.id, tpl.slug, tpl.syncStatus === 'Synced');
       setTemplates((prev) => prev.filter((t) => t.id !== tpl.id && t.slug !== tpl.slug));
-      showBanner('success', `Deleted "${tpl.name}".`);
+      showBanner('success', `Deleted ${tpl.name}.`);
       salesforceBridge.toast('success', 'Template deleted', tpl.name);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Delete failed';
@@ -416,7 +451,9 @@ export const App: React.FC = () => {
       } else {
         showBanner(
           'success',
-          `Imported ${res.importedCount} new template(s) (${res.totalRemote} total on FairMailer).`
+          res.importedCount
+            ? `Imported ${res.importedCount} of ${res.totalRemote} templates from FairMailer.`
+            : 'Every FairMailer template is already here.'
         );
       }
     } catch (err) {
@@ -428,15 +465,15 @@ export const App: React.FC = () => {
 
   const handleSave = async (syncToFairMailer: boolean) => {
     if (!name.trim()) {
-      showBanner('error', 'Template name is required.');
+      showBanner('error', 'Add a template name.');
       return;
     }
     if (!isValidSlug(slug)) {
-      showBanner('error', 'Slug must start with a lowercase letter/number and contain only a-z, 0-9, -, _.');
+      showBanner('error', 'Use lowercase letters, numbers, - or _ in the template ID. Start with a letter or number.');
       return;
     }
     if (!subject.trim()) {
-      showBanner('error', 'Subject line is required.');
+      showBanner('error', 'Add a subject.');
       return;
     }
     setSaving(true);
@@ -455,9 +492,10 @@ export const App: React.FC = () => {
         syncToFairMailer,
       });
       if (saved.id) preferences(user).write('recent',saved.id);
+      savedDoc.current = doc;
       setActiveId(saved.id);
       setSyncStatus(saved.syncStatus);
-      setDirty(false);
+      setDetailsChanged(false);
       setTemplates((prev) => {
         const idx = prev.findIndex((t) => (saved.id && t.id === saved.id) || t.slug === saved.slug);
         if (idx >= 0) {
@@ -474,8 +512,8 @@ export const App: React.FC = () => {
         salesforceBridge.toast('warning', 'Saved locally (sync failed)', errText);
       } else {
         const okText = syncToFairMailer
-          ? `Saved & synced "${saved.slug}" to FairMailer.`
-          : `Saved draft "${saved.name}" in Salesforce.`;
+          ? `Saved and synced ${saved.name}.`
+          : 'Draft saved in Salesforce.';
         showBanner('success', okText);
         salesforceBridge.toast('success', 'Template saved', okText);
       }
@@ -491,19 +529,21 @@ export const App: React.FC = () => {
   const mutateDoc = useCallback(
     (updater: (prev: EmailDocument) => EmailDocument) => {
       setDoc(updater);
-      setDirty(true);
     },
     [setDoc]
   );
 
   const handleAddBlock = (type: BlockType, index?: number) => {
-    const nb = createBlock(type, doc.theme.brandColor);
+    const nb = newBlock(type, doc.theme.brandColor, fields);
     mutateDoc((prev) => {
       const nextBlocks = [...prev.blocks];
       if (typeof index === 'number' && index >= 0 && index <= nextBlocks.length) {
         nextBlocks.splice(index, 0, nb);
       } else {
-        nextBlocks.push(nb);
+        // After the selected block, else above the footer.
+        const at = prev.blocks.findIndex((b) => b.id === selected?.blockId);
+        const last = prev.blocks.length - 1;
+        nextBlocks.splice(at >= 0 ? at + 1 : prev.blocks[last]?.type === 'footer' ? last : last + 1, 0, nb);
       }
       return { ...prev, blocks: nextBlocks };
     });
@@ -521,10 +561,13 @@ export const App: React.FC = () => {
   };
 
   const handleDuplicateBlock = (id: string) => {
+    const source = doc.blocks.find((b) => b.id === id);
+    if (!source) return;
+    const copy = cloneBlockWithNewIds(source);
+    setSelected({ blockId: copy.id });
     mutateDoc((prev) => {
       const idx = prev.blocks.findIndex((b) => b.id === id);
       if (idx < 0) return prev;
-      const copy = cloneBlockWithNewIds(prev.blocks[idx]);
       const next = [...prev.blocks];
       next.splice(idx + 1, 0, copy);
       return { ...prev, blocks: next };
@@ -552,7 +595,8 @@ export const App: React.FC = () => {
     side: 'left' | 'right',
     type: ColumnChildBlock['type']
   ) => {
-    const child = createColumnChildBlock(type, doc.theme.brandColor);
+    const base = createColumnChildBlock(type, doc.theme.brandColor);
+    const child = base.type === 'text' ? { ...base, text: 'Write your message here.' } : base;
     mutateDoc((prev) => ({
       ...prev,
       blocks: prev.blocks.map((b) => {
@@ -617,7 +661,7 @@ export const App: React.FC = () => {
         return b;
       }),
     }));
-    showBanner('info', `Applied brand color ${doc.theme.brandColor} to all buttons.`);
+    showBanner('info', 'All buttons use your brand color.');
   };
 
   const handleSearchRecords = useCallback(
@@ -625,14 +669,16 @@ export const App: React.FC = () => {
     [targetObject]
   );
 
+  /** Drops the last record's values so an empty field never shows someone else's data. */
+  const withoutRecordValues = (values: Record<string, string>) =>
+    Object.fromEntries(Object.entries(values).filter(([k]) => !k.startsWith(`${targetObject}.`)));
+
   const handleApplyRecordPreview = async (record: RecordSearchOption) => {
     try {
       const varsToResolve = detectedVariables.length > 0 ? detectedVariables : fields.slice(0, 12).map((f) => f.mergeToken.replace(/^\{\{|\}\}$/g, ''));
       const resolved = await salesforceBridge.previewRecordVariables(record.id, varsToResolve);
-      setSampleValues((prev) => ({ ...prev, ...resolved }));
+      setSampleValues((prev) => ({ ...withoutRecordValues(prev), ...resolved }));
       setPreviewRecordLabel(record.label);
-      setUseSamplePreview(true);
-      showBanner('success', `Live preview populated from ${targetObject}: ${record.label}`);
     } catch (err) {
       showBanner('error', err instanceof Error ? err.message : 'Unable to load record preview');
     }
@@ -641,10 +687,10 @@ export const App: React.FC = () => {
   const handleDragStart = (event: DragStartEvent) => {
     const data = event.active.data.current as { fromPalette?: boolean; blockType?: BlockType } | undefined;
     if (data?.fromPalette && data.blockType) {
-      setDragLabel(`Add ${data.blockType}`);
+      setDragLabel(blockLabel(data.blockType));
     } else {
       const blk = doc.blocks.find((b) => b.id === event.active.id);
-      setDragLabel(blk ? `Move ${blk.type}` : 'Move block');
+      setDragLabel(blk ? blockLabel(blk.type) : 'Block');
     }
   };
 
@@ -668,19 +714,10 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleInsertMergeToken = (token: string) => {
-    if (activeInputInserterRef.current) {
-      activeInputInserterRef.current(token);
-      showBanner('info', `Inserted ${token}`);
-    } else {
-      showBanner('info', `Copied ${token} — click a text field or use its {{ }} button to insert.`);
-    }
-  };
-
   const handleSendTest = async (fromEmail: string, toEmail: string, delivery: 'test' | 'live') => {
-    const renderedSubject = applySampleValues(subject, sampleValues, false);
-    const renderedHtml = compileEmailHtml(doc, { preheader, sampleValues });
-    const renderedText = applySampleValues(finalText, sampleValues, false);
+    const renderedSubject = applySampleValues(subject, previewValues, false);
+    const renderedHtml = compileEmailHtml(doc, { preheader, sampleValues: previewValues });
+    const renderedText = applySampleValues(finalText, previewValues, false);
     return salesforceBridge.sendTestEmail({
       delivery,
       confirmed: delivery === 'live',
@@ -690,271 +727,290 @@ export const App: React.FC = () => {
       html: renderedHtml,
       text: renderedText,
       templateSlug: syncStatus === 'Synced' && !dirty ? slug : undefined,
-      variables: sampleValues,
+      variables: previewValues,
     });
   };
 
-  if (loading) {
+  const setSample = (key: string, value: string) => setSampleValues((prev) => ({ ...prev, [key]: value }));
+  const change =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setDetailsChanged(true);
+    };
+  const changeName = change((value: string) => {
+    setName(value);
+    if (!slugTouched) setSlug(slugifyName(value));
+  });
+  const confirmDelete = (tpl: TemplateRecord) =>
+    setAsk({
+      title: `Delete ${tpl.name}?`,
+      body:
+        tpl.syncStatus === 'Synced'
+          ? `This deletes it from Salesforce and FairMailer. A Flow that uses the ID ${tpl.slug} can no longer send it.`
+          : 'This deletes it from Salesforce.',
+      action: 'Delete template',
+      danger: true,
+      onConfirm: () => void handleDeleteTemplate(tpl),
+    });
+
+  if (loading || (!templates.length && !connection && !bootError)) {
     return (
-      <div className="fm-loading-screen">
-        <OrderPreview/>
-        <p>Loading FairMailer Email Template Studio...</p>
+      <div className="fm-boot">
+        <Logo size={72} />
+        <p role="status">Opening FairMailer…</p>
+        <Clouds />
       </div>
     );
   }
 
   if (bootError) {
     return (
-      <div className="fm-loading-screen">
-        <h2>Unable to load studio</h2>
-        <p>Check that your administrator assigned FairMailer Admin. Then reload this tab.</p>
+      <div className="fm-boot">
+        <Logo size={72} />
+        <h1>FairMailer could not open</h1>
+        <p>Ask your administrator to assign you FairMailer Admin, then reload this tab.</p>
+        <Clouds />
       </div>
     );
   }
 
+  const welcome = page === 'templates' && !linked && templates.length === 0;
+  const prefs = preferences(user);
   return (
     <div className="fm-shell">
       {banner && (
-        <div className={`fm-floating-banner is-${banner.kind}`} role="status">
+        <div className={`fm-toast is-${banner.kind}`} role={banner.kind === 'error' ? 'alert' : 'status'}>
           {banner.text}
         </div>
       )}
 
-      {screen === 'library' ? (
-        <TemplateLibrary user={user} checking={checking}
-          templates={templates}
-          connection={connection}
-          importing={importing}
-          seeding={seeding}
-          isStandalone={isStandalone}
-          onNewTemplate={() => setStarterModalOpen(true)}
-          onPickStarter={openEditorWithStarter}
-          onSeedStarters={() => void handleSeedStarters()}
-          onEditTemplate={openEditorWithRecord}
-          onDuplicateTemplate={handleDuplicateTemplate}
-          onDeleteTemplate={handleDeleteTemplate}
-          onUseInFlow={(tpl) =>
-            setFlowModalData({
-              slug: tpl.slug,
-              targetObject: tpl.targetObject,
-              variables: tpl.variables,
-            })
-          }
-          onImportRemote={handleImportRemote}
-          onOpenSetup={() => setSetupOpen(true)}
-          onRefreshConnection={() => void refreshConnection()}
-        />
-      ) : (
-        <div className="fm-studio">
-          <StudioTopBar
-            name={name}
-            slug={slug}
-            targetObject={targetObject}
-            objects={objects}
-            syncStatus={syncStatus}
-            dirty={dirty}
-            saving={saving}
-            canUndo={canUndo}
-            canRedo={canRedo}
-            viewMode={viewMode}
-            useSamplePreview={useSamplePreview}
+      {!editing ? (
+        <div className={`fm-home ${welcome ? 'is-sky' : ''}`}>
+          {welcome && <Clouds />}
+          <AppHeader
+            page={page}
+            onPage={setPage}
             connection={connection}
-            onBack={() => {
-              if (dirty && !window.confirm('Discard unsaved changes and return to template library?')) {
-                return;
-              }
-              setScreen('library');
-            }}
-            onNameChange={(val) => {
-              setName(val);
-              if (!slugTouched) setSlug(slugifyName(val));
-              setDirty(true);
-            }}
-            onSlugChange={(val) => {
-              setSlug(val);
-              setSlugTouched(true);
-              setDirty(true);
-            }}
-            onTargetObjectChange={(val) => {
-              setTargetObject(val);
-              setDirty(true);
-            }}
-            onUndo={undo}
-            onRedo={redo}
-            onViewModeChange={setViewMode}
-            onToggleSamplePreview={() => setUseSamplePreview((v) => !v)}
-            onOpenUseInFlow={() =>
-              setFlowModalData({
-                slug,
-                targetObject,
-                variables: detectedVariables,
-              })
-            }
-            onOpenSendTest={() => linked ? setSendTestOpen(true) : setSetupOpen(true)}
-            onSaveLocal={() => void handleSave(false)}
-            onSaveAndSync={() => linked ? void handleSave(true) : setSetupOpen(true)}
+            checking={checking}
+            demo={isStandalone}
+            onSetup={() => setSetupOpen(true)}
           />
+          {welcome ? (
+            <Welcome
+              connection={connection}
+              checking={checking}
+              returning={Boolean(prefs.read('connected'))}
+              progress={prefs.read('step') === '2'}
+              onSetup={() => setSetupOpen(true)}
+              onStart={() => openEditorWithStarter(STARTER_PRESETS[0])}
+              onRetry={() => void refreshConnection()}
+            />
+          ) : page === 'templates' ? (
+            <TemplateLibrary
+              templates={templates}
+              recentId={prefs.read('recent')}
+              connection={connection}
+              checking={checking}
+              importing={importing}
+              seeding={seeding}
+              onNewTemplate={() => setStarterModalOpen(true)}
+              onPickStarter={openEditorWithStarter}
+              onSeedStarters={() => void handleSeedStarters()}
+              onEditTemplate={openEditorWithRecord}
+              onDuplicateTemplate={handleDuplicateTemplate}
+              onDeleteTemplate={confirmDelete}
+              onUseInFlow={(tpl) =>
+                setFlowModalData({ slug: tpl.slug, targetObject: tpl.targetObject, variables: tpl.variables })
+              }
+              onImportRemote={() => void handleImportRemote()}
+              onOpenSetup={() => setSetupOpen(true)}
+              onRefreshConnection={() => void refreshConnection()}
+            />
+          ) : page === 'automations' ? (
+            <AutomationsPage
+              brand={brand}
+              slugs={templates.map((t) => t.slug)}
+              objects={objects}
+              onDesign={openEditorWithStarter}
+            />
+          ) : (
+            <BrandPage brand={brand} onSaved={setBrand} />
+          )}
+        </div>
+      ) : (
+        <FieldProvider fields={fields}>
+          <div className="fm-studio">
+            <StudioTopBar
+              name={name}
+              syncStatus={syncStatus}
+              dirty={dirty}
+              saving={saving}
+              linked={Boolean(linked)}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              viewMode={viewMode}
+              onBack={() => {
+                const leave = () => {
+                  setPage('templates');
+                  setEditing(false);
+                };
+                if (!dirty) return leave();
+                setAsk({
+                  title: 'Leave without saving?',
+                  body: 'Your latest changes will be lost.',
+                  action: 'Leave',
+                  danger: true,
+                  onConfirm: leave,
+                });
+              }}
+              onNameChange={changeName}
+              onUndo={undo}
+              onRedo={redo}
+              onViewModeChange={setViewMode}
+              onOpenUseInFlow={() => setFlowModalData({ slug, targetObject, variables: detectedVariables })}
+              onOpenSendTest={() => (linked ? setSendTestOpen(true) : setSetupOpen(true))}
+              onOpenSetup={() => setSetupOpen(true)}
+              onSaveLocal={() => void handleSave(false)}
+              onSaveAndSync={() => void handleSave(true)}
+            />
 
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-          >
-            <div className="fm-workspace">
-              <aside className="fm-left-sidebar">
-                <div className="fm-sidebar-tabs">
-                  <button
-                    type="button"
-                    className={leftTab === 'blocks' ? 'is-active' : ''}
-                    onClick={() => setLeftTab('blocks')}
-                  >
-                    <Layers size={14} /> Blocks
-                  </button>
-                  <button
-                    type="button"
-                    className={leftTab === 'merge' ? 'is-active' : ''}
-                    onClick={() => setLeftTab('merge')}
-                  >
-                    <Braces size={14} /> Merge Fields
-                  </button>
-                </div>
-
-                <div className="fm-sidebar-scroll">
-                  {leftTab === 'blocks' ? (
-                    <BlocksPalette onAddBlock={(t) => handleAddBlock(t)} />
-                  ) : (
-                    <MergeFieldsPanel
-                      targetObject={targetObject}
-                      fields={fields}
-                      loading={fieldsLoading}
-                      detectedVariables={detectedVariables}
-                      sampleValues={sampleValues}
-                      previewRecordLabel={previewRecordLabel}
-                      onSearchRecords={handleSearchRecords}
-                      onApplyRecordPreview={handleApplyRecordPreview}
-                      onClearRecordPreview={() => {
-                        setPreviewRecordLabel(null);
-                        setUseSamplePreview(false);
-                      }}
-                      onSampleValueChange={(k, v) =>
-                        setSampleValues((prev) => ({ ...prev, [k]: v }))
-                      }
-                      onInsertToken={handleInsertMergeToken}
-                    />
-                  )}
-                </div>
-              </aside>
-
-              <main className="fm-center-pane">
-                {viewMode === 'edit' ? (
+            {viewMode === 'edit' ? (
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragStart={handleDragStart}
+                onDragEnd={handleDragEnd}
+                onDragCancel={() => setDragLabel(null)}
+              >
+                <div className="fm-workspace">
+                  <BlocksPalette onAddBlock={(type) => handleAddBlock(type)} />
                   <EmailCanvas
                     doc={doc}
                     subject={subject}
                     preheader={preheader}
-                    fields={fields}
                     selected={selected}
-                    sampleValues={useSamplePreview ? sampleValues : undefined}
-                    onSubjectChange={(val) => {
-                      setSubject(val);
-                      setDirty(true);
-                    }}
-                    onPreheaderChange={(val) => {
-                      setPreheader(val);
-                      setDirty(true);
-                    }}
+                    onSubjectChange={change(setSubject)}
+                    onPreheaderChange={change(setPreheader)}
                     onSelect={setSelected}
-                    onMoveBlock={handleMoveBlock}
-                    onDuplicateBlock={handleDuplicateBlock}
-                    onDeleteBlock={handleDeleteBlock}
-                    onInsertBlockAt={(idx, type) => handleAddBlock(type, idx)}
+                    onInsertBlockAt={(index, type) => handleAddBlock(type, index)}
                     onAddColumnChild={handleAddColumnChild}
-                    onDeleteColumnChild={handleDeleteColumnChild}
                     onInlineTextUpdate={handleInlineTextUpdate}
-                    onRegisterActiveInput={(fn) => {
-                      activeInputInserterRef.current = fn;
+                  />
+                  <InspectorPanel
+                    name={name}
+                    slug={slug}
+                    targetObject={targetObject}
+                    objects={objects}
+                    subject={subject}
+                    preheader={preheader}
+                    theme={doc.theme}
+                    selected={selected}
+                    block={selectedBlock}
+                    fieldsLoading={fieldsLoading}
+                    onNameChange={changeName}
+                    onSlugChange={change((value: string) => {
+                      setSlug(value);
+                      setSlugTouched(true);
+                    })}
+                    onTargetObjectChange={change(setTargetObject)}
+                    onSubjectChange={change(setSubject)}
+                    onPreheaderChange={change(setPreheader)}
+                    onThemeChange={handleThemeChange}
+                    onApplyBrandToAllButtons={handleApplyBrandToAllButtons}
+                    onBlockChange={handleSelectedBlockChange}
+                    onSelect={setSelected}
+                    onMove={(dir) => selected && handleMoveBlock(selected.blockId, dir)}
+                    onDuplicate={() => selected && handleDuplicateBlock(selected.blockId)}
+                    onDelete={() => {
+                      if (!selected) return;
+                      if (selected.childId && selected.columnSide)
+                        handleDeleteColumnChild(selected.blockId, selected.columnSide, selected.childId);
+                      else handleDeleteBlock(selected.blockId);
                     }}
                   />
-                ) : (
-                  <PreviewPane
-                    mode={viewMode}
-                    subject={useSamplePreview ? applySampleValues(subject, sampleValues, false) : subject}
-                    html={compiledPreviewHtml}
-                    autoText={autoText}
-                    customText={customText}
-                    onCustomTextChange={(val) => {
-                      setCustomText(val);
-                      setDirty(true);
-                    }}
-                  />
-                )}
-              </main>
-
-              <InspectorPanel
-                theme={doc.theme}
-                selectedBlock={selectedBlock}
-                fields={fields}
-                onThemeChange={handleThemeChange}
-                onApplyBrandToAllButtons={handleApplyBrandToAllButtons}
-                onBlockChange={handleSelectedBlockChange}
-                onRegisterActiveInput={(fn) => {
-                  activeInputInserterRef.current = fn;
+                </div>
+                <DragOverlay>{dragLabel ? <div className="fm-drag">{dragLabel}</div> : null}</DragOverlay>
+              </DndContext>
+            ) : (
+              <PreviewPane
+                mode={viewMode}
+                onModeChange={setViewMode}
+                subject={applySampleValues(subject, previewValues, false)}
+                previewHtml={previewHtml}
+                html={compiledHtml}
+                backdropColor={doc.theme.backdropColor}
+                contentWidth={doc.theme.contentWidth}
+                targetObject={targetObject}
+                recordLabel={previewRecordLabel}
+                variables={detectedVariables}
+                values={previewValues}
+                onValueChange={setSample}
+                onSearchRecords={handleSearchRecords}
+                onPickRecord={handleApplyRecordPreview}
+                onClearRecord={() => {
+                  setPreviewRecordLabel(null);
+                  setSampleValues(withoutRecordValues);
                 }}
+                autoText={autoText}
+                customText={customText}
+                onCustomTextChange={change(setCustomText)}
               />
-            </div>
-
-            <DragOverlay>
-              {dragLabel ? <div className="fm-drag-pill">{dragLabel}</div> : null}
-            </DragOverlay>
-          </DndContext>
-        </div>
+            )}
+          </div>
+        </FieldProvider>
       )}
 
-      <StarterGalleryModal
-        open={starterModalOpen}
-        onClose={() => setStarterModalOpen(false)}
-        onSelect={openEditorWithStarter}
-      />
+      {starterModalOpen && (
+        <StarterGalleryModal onClose={() => setStarterModalOpen(false)} onSelect={openEditorWithStarter} />
+      )}
 
-      {setupOpen && <SetupGuideModal
-        user={user} checking={checking}
-        onTry={() => {
-          setSetupOpen(false);
-          if (screen === 'library') {
-            openEditorWithStarter(STARTER_PRESETS[0]);
-            setUseSamplePreview(true);
-            setViewMode('desktop');
-          }
-          setSendTestOpen(true);
-        }}
-        lexOrigin={lexOrigin}
-        connection={connection}
-        onRefreshConnection={refreshConnection}
-        onClose={() => setSetupOpen(false)}
-      />}
+      {setupOpen && (
+        <SetupGuideModal
+          user={user}
+          checking={checking}
+          lexOrigin={lexOrigin}
+          connection={connection}
+          onRefreshConnection={refreshConnection}
+          onClose={() => setSetupOpen(false)}
+          onTry={() => {
+            setSetupOpen(false);
+            if (!editing) {
+              openEditorWithStarter(STARTER_PRESETS[0]);
+              setViewMode('desktop');
+            }
+            setSendTestOpen(true);
+          }}
+        />
+      )}
 
-      <UseInFlowModal
-        open={Boolean(flowModalData)}
-        slug={flowModalData?.slug || ''}
-        targetObject={flowModalData?.targetObject || ''}
-        detectedVariables={flowModalData?.variables || []}
-        sampleValues={sampleValues}
-        lexOrigin={lexOrigin}
-        onClose={() => setFlowModalData(null)}
-      />
+      {flowModalData && (
+        <UseInFlowModal
+          slug={flowModalData.slug}
+          targetObject={flowModalData.targetObject}
+          detectedVariables={flowModalData.variables}
+          sampleValues={sampleValues}
+          lexOrigin={lexOrigin}
+          onClose={() => setFlowModalData(null)}
+        />
+      )}
 
-      {sendTestOpen && <SendTestModal
-        standalone={isStandalone}
-        html={compileEmailHtml(doc,{preheader,sampleValues})}
-        defaultToEmail={currentUserEmail}
-        subject={applySampleValues(subject, sampleValues, false)}
-        detectedVariables={detectedVariables}
-        sampleValues={sampleValues}
-        connection={connection}
-        onSampleValueChange={(k, v) => setSampleValues((prev) => ({ ...prev, [k]: v }))}
-        onSend={handleSendTest}
-        onClose={() => setSendTestOpen(false)}
-      />}
+      {sendTestOpen && (
+        <SendTestModal
+          standalone={isStandalone}
+          html={previewHtml}
+          defaultToEmail={currentUserEmail}
+          subject={applySampleValues(subject, previewValues, false)}
+          detectedVariables={detectedVariables}
+          sampleValues={previewValues}
+          connection={connection}
+          onSampleValueChange={setSample}
+          onSend={handleSendTest}
+          onClose={() => setSendTestOpen(false)}
+        />
+      )}
+
+      {ask && <ConfirmDialog ask={ask} onClose={() => setAsk(null)} />}
     </div>
   );
 };

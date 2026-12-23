@@ -1,4 +1,4 @@
-import React from 'react';
+import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import {
   AlignLeft,
@@ -6,94 +6,74 @@ import {
   Columns2,
   Heading,
   Image,
-  LayoutTemplate,
   Minus,
-  MousePointerClick,
+  MoveVertical,
   PanelBottom,
-  Sparkles,
-  SquareDashed,
+  PanelTop,
+  RectangleHorizontal,
+  ScanText,
   Table2,
+  type LucideIcon,
 } from 'lucide-react';
 import type { BlockType } from '../types/template';
 
-interface PaletteItemDef {
+interface PaletteItem {
   type: BlockType;
   label: string;
-  hint: string;
-  group: 'Layout' | 'Content' | 'Transactional';
-  icon: React.ReactNode;
+  icon: LucideIcon;
 }
 
-export const PALETTE_ITEMS: PaletteItemDef[] = [
-  { type: 'header', label: 'Header', hint: 'Brand logo & badge', group: 'Layout', icon: <LayoutTemplate size={16} /> },
-  { type: 'columns', label: '2 Columns', hint: 'Responsive split', group: 'Layout', icon: <Columns2 size={16} /> },
-  { type: 'divider', label: 'Divider', hint: 'Horizontal line', group: 'Layout', icon: <Minus size={16} /> },
-  { type: 'spacer', label: 'Spacer', hint: 'Vertical gap', group: 'Layout', icon: <SquareDashed size={16} /> },
-  { type: 'footer', label: 'Footer', hint: 'Address & links', group: 'Layout', icon: <PanelBottom size={16} /> },
-  { type: 'heading', label: 'Heading', hint: 'H1 / H2 / H3 title', group: 'Content', icon: <Heading size={16} /> },
-  { type: 'text', label: 'Text', hint: 'Rich paragraph', group: 'Content', icon: <AlignLeft size={16} /> },
-  { type: 'button', label: 'CTA Button', hint: 'Outlook-safe VML', group: 'Content', icon: <MousePointerClick size={16} /> },
-  { type: 'image', label: 'Image', hint: 'Responsive visual', group: 'Content', icon: <Image size={16} /> },
-  { type: 'keyValue', label: 'Summary Table', hint: 'Order / Invoice rows', group: 'Transactional', icon: <Table2 size={16} /> },
-  { type: 'callout', label: 'Callout / OTP', hint: 'Notice or code box', group: 'Transactional', icon: <Sparkles size={16} /> },
-  { type: 'html', label: 'Custom HTML', hint: 'Raw email markup', group: 'Transactional', icon: <Code2 size={16} /> },
+export const PALETTE_ITEMS: PaletteItem[] = [
+  { type: 'heading', label: 'Heading', icon: Heading },
+  { type: 'text', label: 'Text', icon: AlignLeft },
+  { type: 'button', label: 'Button', icon: RectangleHorizontal },
+  { type: 'image', label: 'Image', icon: Image },
+  { type: 'keyValue', label: 'Table', icon: Table2 },
+  { type: 'callout', label: 'Callout', icon: ScanText },
+  { type: 'columns', label: 'Columns', icon: Columns2 },
+  { type: 'header', label: 'Header', icon: PanelTop },
+  { type: 'footer', label: 'Footer', icon: PanelBottom },
+  { type: 'divider', label: 'Divider', icon: Minus },
+  { type: 'spacer', label: 'Spacer', icon: MoveVertical },
+  { type: 'html', label: 'HTML', icon: Code2 },
 ];
+const COMMON = 7;
 
-interface PaletteTileProps {
-  item: PaletteItemDef;
-  onAdd: (type: BlockType) => void;
-}
+export const blockLabel = (type: BlockType) => PALETTE_ITEMS.find((i) => i.type === type)?.label ?? type;
 
-const PaletteTile: React.FC<PaletteTileProps> = ({ item, onAdd }) => {
+function Tile({ item, onAdd }: { item: PaletteItem; onAdd: (type: BlockType) => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `palette:${item.type}`,
     data: { fromPalette: true, blockType: item.type },
   });
-
+  const Icon = item.icon;
   return (
     <button
       ref={setNodeRef}
       type="button"
-      className={`fm-palette-tile ${isDragging ? 'is-dragging' : ''}`}
-      onClick={() => onAdd(item.type)}
-      title={`Click or drag to add ${item.label}`}
+      className={`fm-tool ${isDragging ? 'is-dragging' : ''}`}
+      title={`Click to add, or drag into place`}
       data-block-type={item.type}
       {...listeners}
       {...attributes}
+      onClick={() => onAdd(item.type)}
     >
-      <span className="fm-palette-icon">{item.icon}</span>
-      <span className="fm-palette-label">{item.label}</span>
-      <span className="fm-palette-hint">{item.hint}</span>
+      <Icon size={20} strokeWidth={1.6} />
+      {item.label}
     </button>
   );
-};
-
-interface BlocksPaletteProps {
-  onAddBlock: (type: BlockType) => void;
 }
 
-export const BlocksPalette: React.FC<BlocksPaletteProps> = ({ onAddBlock }) => {
-  const groups: Array<'Content' | 'Transactional' | 'Layout'> = [
-    'Content',
-    'Transactional',
-    'Layout',
-  ];
-
+export function BlocksPalette({ onAddBlock }: { onAddBlock: (type: BlockType) => void }) {
+  const [more, setMore] = useState(false);
   return (
-    <div className="fm-palette">
-      <div className="fm-sidebar-intro">
-        Drag any block onto the canvas or click to append.
-      </div>
-      {groups.map((group) => (
-        <div key={group} className="fm-palette-group">
-          <div className="fm-group-title">{group}</div>
-          <div className="fm-palette-grid">
-            {PALETTE_ITEMS.filter((i) => i.group === group).map((item) => (
-              <PaletteTile key={item.type} item={item} onAdd={onAddBlock} />
-            ))}
-          </div>
-        </div>
+    <aside className="fm-rail" aria-label="Add a block">
+      {PALETTE_ITEMS.slice(0, more ? undefined : COMMON).map((item) => (
+        <Tile key={item.type} item={item} onAdd={onAddBlock} />
       ))}
-    </div>
+      <button type="button" className="fm-tool is-more" aria-expanded={more} onClick={() => setMore(!more)}>
+        {more ? 'Less' : 'More'}
+      </button>
+    </aside>
   );
-};
+}

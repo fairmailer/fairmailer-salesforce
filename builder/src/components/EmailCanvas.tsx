@@ -2,15 +2,7 @@ import React, { useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  GripVertical,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import { applySampleValues } from '../compiler/compileEmail';
+import { GripVertical, Plus } from 'lucide-react';
 import type {
   BlockType,
   ColumnChildBlock,
@@ -18,9 +10,10 @@ import type {
   EmailBlock,
   EmailDocument,
   EmailTheme,
-  MergeFieldOption,
 } from '../types/template';
-import { MergeFieldPopover } from './MergeFieldPopover';
+import { PALETTE_ITEMS, blockLabel } from './BlocksPalette';
+import { TokenField, TokenText } from './TokenField';
+import { usePopover } from './ui';
 
 export interface SelectedTarget {
   blockId: string;
@@ -28,32 +21,25 @@ export interface SelectedTarget {
   childId?: string;
 }
 
+/** Selecting the subject and preview text uses the same selection as blocks. */
+export const INBOX = 'inbox';
+
 interface EmailCanvasProps {
   doc: EmailDocument;
   subject: string;
   preheader: string;
-  fields: MergeFieldOption[];
   selected: SelectedTarget | null;
-  sampleValues?: Record<string, string>;
   onSubjectChange: (val: string) => void;
   onPreheaderChange: (val: string) => void;
   onSelect: (target: SelectedTarget | null) => void;
-  onMoveBlock: (id: string, dir: -1 | 1) => void;
-  onDuplicateBlock: (id: string) => void;
-  onDeleteBlock: (id: string) => void;
   onInsertBlockAt: (index: number, type: BlockType) => void;
   onAddColumnChild: (parentId: string, side: 'left' | 'right', type: ColumnChildBlock['type']) => void;
-  onDeleteColumnChild: (parentId: string, side: 'left' | 'right', childId: string) => void;
   onInlineTextUpdate: (blockId: string, newText: string) => void;
-  onRegisterActiveInput: (inserter: (token: string) => void) => void;
 }
 
-function renderBlockPreview(
-  block: EmailBlock,
-  theme: EmailTheme,
-  sampleValues?: Record<string, string>
-): React.ReactNode {
-  const txt = (s: string) => applySampleValues(s, sampleValues, false);
+function renderBlockPreview(block: EmailBlock, theme: EmailTheme, editor?: React.ReactNode): React.ReactNode {
+  const txt = (s: string) => <TokenText value={s} />;
+  const rich = (s: string) => <TokenText value={s} rich linkColor={theme.brandColor} />;
   const pad = `${block.padding.top}px ${block.padding.right}px ${block.padding.bottom}px ${block.padding.left}px`;
   const style: React.CSSProperties = {
     padding: pad,
@@ -67,8 +53,8 @@ function renderBlockPreview(
         <div style={{ ...style, textAlign: block.align }}>
           {block.logoUrl ? (
             <img
-              src={txt(block.logoUrl)}
-              alt={txt(block.brandName)}
+              src={block.logoUrl}
+              alt={block.brandName}
               style={{ width: block.logoWidth, maxWidth: '100%', height: 'auto', display: 'inline-block' }}
             />
           ) : (
@@ -110,7 +96,7 @@ function renderBlockPreview(
               color: block.color || theme.textColor,
             }}
           >
-            {txt(block.text) || 'Heading'}
+            {editor ?? (block.text ? txt(block.text) : 'Heading')}
           </div>
         </div>
       );
@@ -127,7 +113,7 @@ function renderBlockPreview(
             whiteSpace: 'pre-wrap',
           }}
         >
-          {txt(block.text) || 'Text paragraph'}
+          {editor ?? (block.text ? rich(block.text) : 'Text')}
         </div>
       );
     case 'button':
@@ -145,7 +131,7 @@ function renderBlockPreview(
               fontWeight: 600,
             }}
           >
-            {txt(block.label) || 'Button'}
+            {block.label ? txt(block.label) : 'Button'}
           </span>
         </div>
       );
@@ -153,8 +139,8 @@ function renderBlockPreview(
       return (
         <div style={{ ...style, textAlign: block.align }}>
           <img
-            src={txt(block.src)}
-            alt={txt(block.alt)}
+            src={block.src}
+            alt={block.alt}
             style={{
               width: block.width,
               maxWidth: '100%',
@@ -264,7 +250,7 @@ function renderBlockPreview(
                   : { fontSize: 14, lineHeight: 1.55, color: theme.textColor, whiteSpace: 'pre-wrap' }
               }
             >
-              {txt(block.body)}
+              {block.tone === 'code' ? txt(block.body) : rich(block.body)}
             </div>
           </div>
         </div>
@@ -284,18 +270,18 @@ function renderBlockPreview(
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 10,
-            color: '#94a3b8',
+            fontSize: 12,
+            color: '#4a5b78',
           }}
         >
-          Spacer ({block.height}px)
+          {block.height >= 20 && `${block.height}px`}
         </div>
       );
     case 'html':
       return (
         <div style={style}>
           <div className="fm-html-block-badge">Custom HTML</div>
-          <pre className="fm-html-block-code">{txt(block.html)}</pre>
+          <pre className="fm-html-block-code">{block.html}</pre>
         </div>
       );
     case 'footer':
@@ -315,7 +301,7 @@ function renderBlockPreview(
             </div>
           )}
           {block.address && <div>{txt(block.address)}</div>}
-          {block.note && <div>{txt(block.note)}</div>}
+          {block.note && <div>{rich(block.note)}</div>}
           {block.linkLabel && (
             <div style={{ textDecoration: 'underline' }}>{txt(block.linkLabel)}</div>
           )}
@@ -326,402 +312,259 @@ function renderBlockPreview(
   }
 }
 
-interface SortableBlockRowProps {
-  block: EmailBlock;
-  index: number;
-  total: number;
+function Columns({
+  block,
+  theme,
+  selected,
+  onSelect,
+  onAdd,
+}: {
+  block: ColumnsBlock;
   theme: EmailTheme;
   selected: SelectedTarget | null;
-  sampleValues?: Record<string, string>;
   onSelect: (target: SelectedTarget) => void;
-  onMove: (id: string, dir: -1 | 1) => void;
-  onDuplicate: (id: string) => void;
-  onDelete: (id: string) => void;
-  onAddColumnChild: (parentId: string, side: 'left' | 'right', type: ColumnChildBlock['type']) => void;
-  onDeleteColumnChild: (parentId: string, side: 'left' | 'right', childId: string) => void;
+  onAdd: (side: 'left' | 'right', type: ColumnChildBlock['type']) => void;
+}) {
+  const { top, right, bottom, left } = block.padding;
+  const columns = block.ratio === '33-67' ? '1fr 2fr' : block.ratio === '67-33' ? '2fr 1fr' : '1fr 1fr';
+  return (
+    <div
+      style={{
+        padding: `${top}px ${right}px ${bottom}px ${left}px`,
+        backgroundColor: block.backgroundColor,
+        display: 'grid',
+        gridTemplateColumns: columns,
+        gap: block.gap,
+      }}
+    >
+      {(['left', 'right'] as const).map((side) => (
+        <div key={side} className="fm-col">
+          {(side === 'left' ? block.leftBlocks : block.rightBlocks).map((child) => (
+            <div
+              key={child.id}
+              className={`fm-col-child ${selected?.childId === child.id ? 'is-selected' : ''}`}
+              tabIndex={0}
+              aria-label={`${blockLabel(child.type)} in the ${side} column. Press Enter to edit.`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect({ blockId: block.id, columnSide: side, childId: child.id });
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+                e.stopPropagation();
+                onSelect({ blockId: block.id, columnSide: side, childId: child.id });
+              }}
+            >
+              {renderBlockPreview(child, theme)}
+            </div>
+          ))}
+          <div className="fm-col-add" role="group" aria-label={`Add to the ${side} column`}>
+            {(['text', 'button', 'image'] as const).map((type) => (
+              <button
+                key={type}
+                type="button"
+                className="fm-link"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAdd(side, type);
+                }}
+              >
+                <Plus size={14} />
+                {blockLabel(type)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+interface SortableBlockProps {
+  block: EmailBlock;
+  theme: EmailTheme;
+  selected: SelectedTarget | null;
+  onSelect: (target: SelectedTarget) => void;
+  onAddColumnChild: EmailCanvasProps['onAddColumnChild'];
   onInlineTextUpdate: (blockId: string, newText: string) => void;
 }
 
-const SortableBlockRow: React.FC<SortableBlockRowProps> = ({
+function SortableBlock({
   block,
-  index,
-  total,
   theme,
   selected,
-  sampleValues,
   onSelect,
-  onMove,
-  onDuplicate,
-  onDelete,
   onAddColumnChild,
-  onDeleteColumnChild,
   onInlineTextUpdate,
-}) => {
-  const [editingInline, setEditingInline] = useState(false);
-  const [inlineDraft, setInlineDraft] = useState('');
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: block.id,
-  });
+}: SortableBlockProps) {
+  const [writing, setWriting] = useState(false);
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id });
+  const isSelected = selected?.blockId === block.id && !selected.childId;
+  const label = blockLabel(block.type);
+  const writable = block.type === 'heading' || block.type === 'text';
 
-  const isSelected = selected?.blockId === block.id && !selected?.childId;
-  const canInlineEdit = block.type === 'heading' || block.type === 'text';
-
-  const startInlineEdit = (e: React.MouseEvent) => {
-    if (!canInlineEdit) return;
-    e.stopPropagation();
-    setInlineDraft(block.text);
-    setEditingInline(true);
-    onSelect({ blockId: block.id });
-  };
-
-  const commitInlineEdit = () => {
-    setEditingInline(false);
-    if (canInlineEdit && inlineDraft !== block.text) {
-      onInlineTextUpdate(block.id, inlineDraft);
-    }
-  };
-
-  const rowStyle: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.45 : 1,
-  };
-
-  const renderColumnsInteractive = (colBlock: ColumnsBlock) => {
-    const ratio =
-      colBlock.ratio === '33-67'
-        ? '1fr 2fr'
-        : colBlock.ratio === '67-33'
-          ? '2fr 1fr'
-          : '1fr 1fr';
-    const pad = `${colBlock.padding.top}px ${colBlock.padding.right}px ${colBlock.padding.bottom}px ${colBlock.padding.left}px`;
-
-    const renderSide = (side: 'left' | 'right', items: ColumnChildBlock[]) => (
-      <div className="fm-col-slot">
-        {items.map((child) => {
-          const childSelected =
-            selected?.blockId === colBlock.id &&
-            selected?.columnSide === side &&
-            selected?.childId === child.id;
-          return (
-            <div
-              key={child.id}
-              className={`fm-col-child ${childSelected ? 'is-selected' : ''}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelect({ blockId: colBlock.id, columnSide: side, childId: child.id });
-              }}
-            >
-              {renderBlockPreview(child, theme, sampleValues)}
-              {childSelected && (
-                <button
-                  type="button"
-                  className="fm-col-child-del"
-                  title="Remove column block"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteColumnChild(colBlock.id, side, child.id);
-                  }}
-                >
-                  <Trash2 size={11} />
-                </button>
-              )}
-            </div>
-          );
-        })}
-        <div className="fm-col-add-bar">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddColumnChild(colBlock.id, side, 'text');
-            }}
-          >
-            + Text
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddColumnChild(colBlock.id, side, 'button');
-            }}
-          >
-            + Button
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddColumnChild(colBlock.id, side, 'image');
-            }}
-          >
-            + Image
-          </button>
-        </div>
-      </div>
-    );
-
-    return (
-      <div style={{ padding: pad, display: 'grid', gridTemplateColumns: ratio, gap: colBlock.gap }}>
-        {renderSide('left', colBlock.leftBlocks)}
-        {renderSide('right', colBlock.rightBlocks)}
-      </div>
-    );
-  };
+  const editor =
+    writing && writable ? (
+      <TokenField
+        className="fm-inline"
+        label={label}
+        autoFocus
+        multiline={block.type === 'text'}
+        value={block.text}
+        onChange={(text) => onInlineTextUpdate(block.id, text)}
+        onDone={() => setWriting(false)}
+      />
+    ) : undefined;
 
   return (
     <div
       ref={setNodeRef}
-      style={rowStyle}
-      className={`fm-canvas-block ${isSelected ? 'is-selected' : ''}`}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
+      className={`fm-block ${isSelected ? 'is-selected' : ''}`}
       data-block-id={block.id}
+      tabIndex={0}
+      aria-label={`${label}. Press Enter to edit.`}
       onClick={(e) => {
         e.stopPropagation();
         onSelect({ blockId: block.id });
       }}
-      onDoubleClick={startInlineEdit}
+      onDoubleClick={() => writable && setWriting(true)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onSelect({ blockId: block.id });
+        if (writable) setWriting(true);
+      }}
     >
-      <div className="fm-block-toolbar" onClick={(e) => e.stopPropagation()}>
-        <span className="fm-block-tag">{block.type}</span>
-        <button
-          type="button"
-          className="fm-tb-btn fm-drag-handle"
-          title="Drag to reorder"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical size={13} />
-        </button>
-        <button
-          type="button"
-          className="fm-tb-btn"
-          disabled={index === 0}
-          title="Move up"
-          onClick={() => onMove(block.id, -1)}
-        >
-          <ArrowUp size={13} />
-        </button>
-        <button
-          type="button"
-          className="fm-tb-btn"
-          disabled={index === total - 1}
-          title="Move down"
-          onClick={() => onMove(block.id, 1)}
-        >
-          <ArrowDown size={13} />
-        </button>
-        <button
-          type="button"
-          className="fm-tb-btn"
-          title="Duplicate"
-          onClick={() => onDuplicate(block.id)}
-        >
-          <Copy size={13} />
-        </button>
-        <button
-          type="button"
-          className="fm-tb-btn is-danger"
-          title="Delete block"
-          onClick={() => onDelete(block.id)}
-        >
-          <Trash2 size={13} />
-        </button>
+      <button type="button" className="fm-grip" title="Drag to reorder" {...attributes} {...listeners} aria-label={`Reorder ${label}`}>
+        <GripVertical size={16} />
+      </button>
+      <div className="fm-block-body">
+        {block.type === 'columns' ? (
+          <Columns
+            block={block}
+            theme={theme}
+            selected={selected}
+            onSelect={onSelect}
+            onAdd={(side, type) => onAddColumnChild(block.id, side, type)}
+          />
+        ) : (
+          renderBlockPreview(block, theme, editor)
+        )}
       </div>
+    </div>
+  );
+}
 
-      {editingInline && canInlineEdit ? (
-        <div
-          style={{
-            padding: `${block.padding.top}px ${block.padding.right}px ${block.padding.bottom}px ${block.padding.left}px`,
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {block.type === 'heading' ? (
-            <input
-              type="text"
-              className="fm-inline-edit-input"
-              value={inlineDraft}
-              autoFocus
-              onChange={(e) => setInlineDraft(e.target.value)}
-              onBlur={commitInlineEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  e.preventDefault();
-                  commitInlineEdit();
-                }
+function InsertHere({ onPick, always }: { onPick: (type: BlockType) => void; always?: boolean }) {
+  const { open, setOpen, wrap } = usePopover();
+  return (
+    <div className={`fm-insert ${open || always ? 'is-open' : ''}`} ref={wrap}>
+      <button
+        type="button"
+        className="fm-insert-btn"
+        aria-label="Add a block here"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Plus size={16} />
+      </button>
+      {open && (
+        <div className="fm-insert-menu">
+          {PALETTE_ITEMS.map(({ type, label, icon: Icon }) => (
+            <button
+              key={type}
+              type="button"
+              className="fm-tool"
+              onClick={() => {
+                onPick(type);
+                setOpen(false);
               }}
-            />
-          ) : (
-            <textarea
-              className="fm-inline-edit-textarea"
-              rows={4}
-              value={inlineDraft}
-              autoFocus
-              onChange={(e) => setInlineDraft(e.target.value)}
-              onBlur={commitInlineEdit}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  commitInlineEdit();
-                }
-              }}
-            />
-          )}
+            >
+              <Icon size={18} strokeWidth={1.6} />
+              {label}
+            </button>
+          ))}
         </div>
-      ) : block.type === 'columns' ? (
-        renderColumnsInteractive(block)
-      ) : (
-        renderBlockPreview(block, theme, sampleValues)
       )}
     </div>
   );
-};
+}
 
 export const EmailCanvas: React.FC<EmailCanvasProps> = ({
   doc,
   subject,
   preheader,
-  fields,
   selected,
-  sampleValues,
   onSubjectChange,
   onPreheaderChange,
   onSelect,
-  onMoveBlock,
-  onDuplicateBlock,
-  onDeleteBlock,
   onInsertBlockAt,
   onAddColumnChild,
-  onDeleteColumnChild,
   onInlineTextUpdate,
-  onRegisterActiveInput,
 }) => {
-  const [quickAddIdx, setQuickAddIdx] = useState<number | null>(null);
   const { setNodeRef: setCanvasDropRef, isOver } = useDroppable({ id: 'canvas-drop-zone' });
-
-  const quickTypes: Array<{ type: BlockType; label: string }> = [
-    { type: 'heading', label: 'Heading' },
-    { type: 'text', label: 'Text' },
-    { type: 'button', label: 'Button' },
-    { type: 'keyValue', label: 'Summary' },
-    { type: 'callout', label: 'Callout' },
-    { type: 'columns', label: '2 Cols' },
-    { type: 'divider', label: 'Divider' },
-  ];
+  const { theme } = doc;
+  const header = doc.blocks.find((b) => b.type === 'header');
+  const company = header?.type === 'header' ? header.brandName : '';
+  const selectInbox = () => selected?.blockId !== INBOX && onSelect({ blockId: INBOX });
 
   return (
-    <div
-      className="fm-canvas-stage"
-      style={{ backgroundColor: doc.theme.backdropColor }}
-      onClick={() => {
-        onSelect(null);
-        setQuickAddIdx(null);
-      }}
-    >
-      <div className="fm-envelope-card" onClick={(e) => e.stopPropagation()}>
-        <div className="fm-envelope-row">
-          <label htmlFor="fm-subject-input">Subject</label>
-          <div className="fm-input-with-merge">
-            <input
-              id="fm-subject-input"
-              type="text"
+    <div className="fm-stage" style={{ backgroundColor: theme.backdropColor }} onClick={() => onSelect(null)}>
+      <div className="fm-stage-inner" style={{ maxWidth: theme.contentWidth }} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={`fm-inbox ${selected?.blockId === INBOX ? 'is-selected' : ''}`}
+          onClick={selectInbox}
+          onFocus={selectInbox}
+        >
+          <span className="fm-avatar" aria-hidden="true" style={{ backgroundColor: theme.brandColor }}>
+            {/^[^{]/.test(company) ? company.charAt(0).toUpperCase() : 'A'}
+          </span>
+          <div>
+            <TokenField
+              className="fm-inline is-subject"
+              label="Subject"
+              placeholder="Add a subject"
               value={subject}
-              placeholder="Order #{{Order.OrderNumber}} confirmed"
-              onFocus={() => onRegisterActiveInput((tok) => onSubjectChange(`${subject}${tok}`))}
-              onChange={(e) => onSubjectChange(e.target.value)}
+              onChange={onSubjectChange}
             />
-            <MergeFieldPopover
-              fields={fields}
-              onInsert={(tok) => onSubjectChange(`${subject}${tok}`)}
-              title="Insert merge field into Subject"
-            />
-          </div>
-        </div>
-        <div className="fm-envelope-row">
-          <label htmlFor="fm-preheader-input">Preheader</label>
-          <div className="fm-input-with-merge">
-            <input
-              id="fm-preheader-input"
-              type="text"
+            <TokenField
+              className="fm-inline is-preheader"
+              label="Preview text"
+              placeholder="Add preview text"
               value={preheader}
-              placeholder="Optional inbox preview text..."
-              onFocus={() => onRegisterActiveInput((tok) => onPreheaderChange(`${preheader}${tok}`))}
-              onChange={(e) => onPreheaderChange(e.target.value)}
-            />
-            <MergeFieldPopover
-              fields={fields}
-              onInsert={(tok) => onPreheaderChange(`${preheader}${tok}`)}
-              title="Insert merge field into Preheader"
+              onChange={onPreheaderChange}
             />
           </div>
         </div>
-      </div>
 
-      <div
-        ref={setCanvasDropRef}
-        className={`fm-email-sheet ${isOver ? 'is-drop-over' : ''}`}
-        style={{
-          width: doc.theme.contentWidth,
-          backgroundColor: doc.theme.canvasColor,
-          borderRadius: doc.theme.borderRadius,
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <SortableContext items={doc.blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
-          {doc.blocks.length === 0 ? (
-            <div className="fm-empty-canvas">
-              Drop a block here or click <strong>+ Add block</strong> below to start designing.
-            </div>
-          ) : (
-            doc.blocks.map((block, idx) => (
+        <div
+          ref={setCanvasDropRef}
+          className={`fm-sheet ${isOver ? 'is-over' : ''}`}
+          style={{ backgroundColor: theme.canvasColor, '--r': `${theme.borderRadius}px` } as React.CSSProperties}
+        >
+          <SortableContext items={doc.blocks.map((b) => b.id)} strategy={verticalListSortingStrategy}>
+            {doc.blocks.map((block, idx) => (
               <React.Fragment key={block.id}>
-                <SortableBlockRow
+                <SortableBlock
                   block={block}
-                  index={idx}
-                  total={doc.blocks.length}
-                  theme={doc.theme}
+                  theme={theme}
                   selected={selected}
-                  sampleValues={sampleValues}
                   onSelect={onSelect}
-                  onMove={onMoveBlock}
-                  onDuplicate={onDuplicateBlock}
-                  onDelete={onDeleteBlock}
                   onAddColumnChild={onAddColumnChild}
-                  onDeleteColumnChild={onDeleteColumnChild}
                   onInlineTextUpdate={onInlineTextUpdate}
                 />
-                <div className="fm-insert-divider">
-                  <button
-                    type="button"
-                    className="fm-insert-btn"
-                    title="Insert block here"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setQuickAddIdx(quickAddIdx === idx + 1 ? null : idx + 1);
-                    }}
-                  >
-                    <Plus size={12} />
-                  </button>
-                  {quickAddIdx === idx + 1 && (
-                    <div className="fm-quick-insert-menu" onClick={(e) => e.stopPropagation()}>
-                      {quickTypes.map((qt) => (
-                        <button
-                          key={qt.type}
-                          type="button"
-                          onClick={() => {
-                            onInsertBlockAt(idx + 1, qt.type);
-                            setQuickAddIdx(null);
-                          }}
-                        >
-                          {qt.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <InsertHere onPick={(type) => onInsertBlockAt(idx + 1, type)} />
               </React.Fragment>
-            ))
+            ))}
+          </SortableContext>
+          {doc.blocks.length === 0 && (
+            <div className="fm-sheet-empty">
+              <p>Add your first block</p>
+              <InsertHere always onPick={(type) => onInsertBlockAt(0, type)} />
+            </div>
           )}
-        </SortableContext>
+        </div>
       </div>
     </div>
   );

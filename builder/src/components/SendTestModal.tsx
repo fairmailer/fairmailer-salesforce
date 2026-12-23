@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { fieldLabel } from '../data/fieldLabels';
 import { canSimulate } from '../state/onboarding';
 import type { ConnectionInfo, SendTestEmailResult } from '../types/template';
+import { Dialog } from './ui';
 
 interface Props {
   defaultToEmail: string;
@@ -36,7 +37,8 @@ export function SendTestModal({
   onSend,
   onClose,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const formId = useId();
+  const missing = detectedVariables.filter((v) => !sampleValues[v]).length;
   const domain = c?.domains.find((d) => d.status === 'verified')?.domain;
   const [from, setFrom] = useState(domain ? 'noreply@' + domain : '');
   const [to, setTo] = useState(defaultToEmail);
@@ -46,11 +48,6 @@ export function SendTestModal({
   const simulation = canSimulate(c);
   const live = c?.connected && c.keyKind === 'live' && c.keyScope === 'manage';
   const local = standalone || !domain || (!simulation && !live);
-  useEffect(() => {
-    const el = dialog.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
   useEffect(() => {
     setConfirmed(false);
   }, [from, to, c]);
@@ -70,55 +67,69 @@ export function SendTestModal({
       setBusy(false);
     }
   };
+  const accepted = result?.accepted;
+  const title = accepted
+    ? local
+      ? 'Preview ready'
+      : simulation
+        ? 'Simulation accepted'
+        : 'Email accepted'
+    : local
+      ? 'Preview this email'
+      : simulation
+        ? 'Send a test'
+        : 'Send a real email';
   return (
-    <dialog
-      ref={dialog}
-      className="fm-setup"
-      onCancel={(e) => (busy ? e.preventDefault() : onClose())}
-      aria-label="Test email"
+    <Dialog
+      title={title}
+      busy={busy}
+      onClose={onClose}
+      footer={
+        accepted ? (
+          <button type="button" className="fm-btn fm-primary" onClick={onClose}>
+            Continue editing
+          </button>
+        ) : (
+          <>
+            <button type="button" className="fm-btn" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              className="fm-btn fm-primary"
+              type="submit"
+              form={formId}
+              disabled={busy || (!local && !simulation && !confirmed)}
+            >
+              {busy ? 'Sending…' : local ? 'Check preview' : simulation ? 'Run simulation' : 'Send live email'}
+            </button>
+          </>
+        )
+      }
     >
-      <div className="fm-modal-header">
-        <div>
-          <div className="fm-eyebrow">{local ? 'Local preview' : simulation ? 'Test mode' : 'Live mode'}</div>
-          <h2>
-            {result?.accepted
-              ? local
-                ? 'Preview ready'
-                : simulation
-                  ? 'Simulation accepted'
-                  : 'Email accepted'
-              : 'Try your email'}
-          </h2>
-        </div>
-        <button disabled={busy} className="fm-btn fm-btn-ghost" onClick={onClose} aria-label="Close test">
-          <X size={18} />
-        </button>
-      </div>
-      <form className="fm-modal-body" onSubmit={submit}>
-        {result?.accepted ? (
-          <div role="status" className="fm-alert is-success">
-            <CheckCircle2 size={18} />
-            <div>
+      <form id={formId} className="fm-form" onSubmit={(e) => void submit(e)}>
+        {accepted ? (
+          <div role="status">
+            <p>
               {local
                 ? 'Rendered here. Nothing was sent to FairMailer.'
                 : simulation
-                  ? 'Simulation only. Nothing will reach an inbox.'
+                  ? 'This was a simulation. Nothing will reach an inbox.'
                   : 'Queued for delivery. Check the delivery log for the final status.'}
-              {result.emailId && (
-                <div>
-                  Email ID <code>{result.emailId}</code>
-                </div>
-              )}
-            </div>
+            </p>
+            {result.emailId && (
+              <p>
+                Email ID <code>{result.emailId}</code>
+              </p>
+            )}
           </div>
         ) : (
           <>
             <p>
               {local
-                ? 'Local preview only. No email will be sent.'
+                ? 'Nothing will be sent.'
                 : simulation
-                  ? 'FairMailer will simulate delivery. Use your workspace owner’s email. No inbox delivery.'
-                  : 'This sends a real email through FairMailer and uses your quota.'}
+                  ? 'FairMailer simulates delivery with your test key. Use the workspace owner’s email. Nothing reaches an inbox.'
+                  : 'Your live key delivers this email and uses your quota.'}
             </p>
             {local && !standalone && (
               <p>
@@ -127,102 +138,73 @@ export function SendTestModal({
                     Verify a sender domain in FairMailer
                   </a>
                 ) : (
-                  'Delivery is disabled until your key type, access and sender domain are verified.'
+                  'Sending is off until your key type, access and sender domain are verified.'
                 )}
               </p>
             )}
             {!local && (
-              <>
+              <div className="fm-pair">
                 <label className="fm-field">
-                  From
-                  <input
-                    type="email"
-                    required
-                    value={from}
-                    disabled={busy}
-                    onChange={(e) => setFrom(e.target.value)}
-                  />
+                  <span>From</span>
+                  <input type="email" required value={from} disabled={busy} onChange={(e) => setFrom(e.target.value)} />
                 </label>
                 <label className="fm-field">
-                  To
-                  <input
-                    type="email"
-                    required
-                    value={to}
-                    disabled={busy}
-                    onChange={(e) => setTo(e.target.value)}
-                  />
+                  <span>To</span>
+                  <input type="email" required value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} />
                 </label>
-              </>
+              </div>
             )}
           </>
         )}
-        <strong>{subject}</strong>
-        <iframe
-          title="Rendered email preview"
-          sandbox=""
-          style={{ width: '100%', height: 220, border: '1px solid #dae2ed', borderRadius: 8 }}
-          srcDoc={
-            '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;;style-src &apos;unsafe-inline&apos;;img-src data:">' +
-            html
-          }
-        />
-        {!result?.accepted && detectedVariables.length > 0 && (
+        <div className="fm-mail">
+          <strong>{subject || 'No subject'}</strong>
+          <iframe
+            title="Rendered email preview"
+            sandbox=""
+            srcDoc={
+              '<meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;;style-src &apos;unsafe-inline&apos;;img-src data:">' +
+              html
+            }
+          />
+        </div>
+        {!accepted && detectedVariables.length > 0 && (
           <details>
-            <summary>Sample values ({detectedVariables.length})</summary>
-            {detectedVariables.map((v) => (
-              <label key={v} className="fm-field">
-                {v}
-                <input
-                  disabled={busy}
-                  value={sampleValues[v] || ''}
-                  onChange={(e) => {
-                    setConfirmed(false);
-                    onSampleValueChange(v, e.target.value);
-                  }}
-                />
-              </label>
-            ))}
+            <summary>
+              {missing
+                ? `${missing} ${missing === 1 ? 'value' : 'values'} missing`
+                : `Edit values (${detectedVariables.length})`}
+            </summary>
+            <div className="fm-details">
+              {detectedVariables.map((v) => (
+                <label key={v} className="fm-field">
+                  <span title={v}>{fieldLabel(v)}</span>
+                  <input
+                    type="text"
+                    disabled={busy}
+                    value={sampleValues[v] || ''}
+                    onChange={(e) => {
+                      setConfirmed(false);
+                      onSampleValueChange(v, e.target.value);
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
           </details>
         )}
-        {result && !result.accepted && (
-          <p role="alert">
+        {result && !accepted && (
+          <p role="alert" className="is-warning">
             {errors[result.errorCode || ''] ||
-              'Could not confirm the result. Check the FairMailer log before retrying.'}
+              'Could not confirm the result. Check the FairMailer log before you try again.'}
           </p>
         )}
-        {!local && live && !result?.accepted && (
-          <label>
-            <input
-              type="checkbox"
-              checked={confirmed}
-              disabled={busy}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />{' '}
-            Send a real email to {to}.
+        {!local && live && !accepted && (
+          <label className="fm-check">
+            <input type="checkbox" checked={confirmed} disabled={busy} onChange={(e) => setConfirmed(e.target.checked)} />
+            Send a real email to {to || 'this address'}
           </label>
         )}
-        <div className="fm-modal-footer">
-          <button type="button" className="fm-btn fm-btn-secondary" disabled={busy} onClick={onClose}>
-            {result?.accepted ? 'Continue editing' : 'Cancel'}
-          </button>
-          {!result?.accepted && (
-            <button
-              className="fm-btn fm-btn-primary"
-              type="submit"
-              disabled={busy || (!local && !simulation && !confirmed)}
-            >
-              {busy
-                ? 'Submitting…'
-                : local
-                  ? 'Preview locally'
-                  : simulation
-                    ? 'Run simulation'
-                    : 'Send live email'}
-            </button>
-          )}
-        </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

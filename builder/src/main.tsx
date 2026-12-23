@@ -11,4 +11,3 @@ if (container) {
     </React.StrictMode>
   );
 }
-import './styles/onboarding.css';

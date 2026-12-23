@@ -84,7 +84,7 @@ export default class FairMailerTemplateStudio extends LightningElement {
         this.handshakeTimer = window.setTimeout(() => {
             if (!this.handshakeReceived) {
                 this.errorMessage =
-                    'The Visualforce Email Template Studio did not complete handshake. Verify that the FairMailer Admin permission set grants access to the FairMailerTemplateBuilder Visualforce page.';
+                    'The editor did not respond. Ask your administrator to check that FairMailer Admin includes the FairMailerTemplateBuilder Visualforce page, then reload.';
             }
         }, 12000);
     }

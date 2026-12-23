@@ -209,7 +209,7 @@ export function flowXml(r: Recipe, sender: string) {
     !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(r.slug) ||
     !r.name.trim()
   )
-    throw Error('Review sender, API names, slug and schedule. Use 1–365 whole days.');
+    throw Error('Check the sender, API names, template ID and schedule. Use 1 to 365 whole days.');
   const param = (name: string, type: string, v: string) =>
     '<inputParameters><name>' +
     name +

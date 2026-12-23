@@ -1,21 +1,37 @@
-import { ArrowRight, CheckCircle2, LockKeyhole, PackageCheck } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { ConnectionInfo } from '../types/template';
 import { guidance } from '../state/onboarding';
+import { Logo } from './AppHeader';
 
-export function OrderPreview() {
+export function Clouds() {
+  const back = [[40, 250, 130], [230, 290, 120], [420, 350, 110], [620, 370, 110], [820, 360, 120], [1010, 310, 120], [1210, 250, 150], [1410, 190, 150]];
+  const front = [[-10, 350, 140], [170, 390, 120], [360, 430, 120], [560, 440, 110], [760, 440, 120], [960, 420, 130], [1170, 380, 150], [1400, 330, 170]];
+  const draw = (list: number[][]) => list.map(([cx, cy, r]) => <circle key={cx} cx={cx} cy={cy} r={r} />);
   return (
-    <div className="fm-receipt" aria-label="Sample order confirmation">
-      <div>
-        <strong>Acme Store</strong>
-        <span>Sample email</span>
-      </div>
-      <PackageCheck size={27} />
-      <h3>Thanks for your order, Sarah!</h3>
-      <p>We’ve received your order and will let you know when it ships.</p>
-      <div>
-        <span>Order #1042</span>
-        <strong>$129.00</strong>
-      </div>
+    <svg className="fm-clouds" aria-hidden="true" viewBox="0 0 1440 360" preserveAspectRatio="xMidYMax slice">
+      <g fill="#EDF7FF">{draw(back)}</g>
+      <g fill="#FFFFFF">{draw(front)}</g>
+    </svg>
+  );
+}
+
+function OrderPreview() {
+  return (
+    <div className="fm-receipt" role="img" aria-label="Sample order confirmation email">
+      <strong>Acme Store</strong>
+      <h2>Thanks for your order, Sarah!</h2>
+      <p>We have received your order and will let you know when it ships.</p>
+      <dl>
+        <div>
+          <dt>Order</dt>
+          <dd>#1042</dd>
+        </div>
+        <div>
+          <dt>Total paid</dt>
+          <dd>$129.00</dd>
+        </div>
+      </dl>
+      <span className="fm-receipt-cta">Track your order</span>
     </div>
   );
 }
@@ -25,59 +41,62 @@ export function Welcome({
   checking,
   returning,
   progress,
-  setup,
-  explore,
-  retry,
+  onSetup,
+  onStart,
+  onRetry,
 }: {
   connection: ConnectionInfo | null;
   checking: boolean;
   returning: boolean;
   progress: boolean;
-  setup: () => void;
-  explore: () => void;
-  retry: () => void;
+  onSetup: () => void;
+  onStart: () => void;
+  onRetry: () => void;
 }) {
   const retryable = connection?.issue === 'unavailable';
+  // A missing credential is expected before setup, so it is not reported as a problem.
+  const problem = connection && (returning || progress || (connection.issue && connection.issue !== 'credential'));
   return (
-    <section className="fm-welcome">
-      <div>
-        <div className="fm-eyebrow">{returning ? 'Connection needs attention' : 'Get started'}</div>
-        <h2>{returning ? 'Reconnect to sync your templates' : 'Let’s design your first email'}</h2>
+    <main className="fm-welcome">
+      <svg className="fm-path" aria-hidden="true" width="420" height="260" viewBox="0 0 420 260">
+        <path d="M4 128C60 40 150 20 196 66c36 38-4 84-36 60-34-26 18-92 104-78 40 6 66 26 88 48" />
+      </svg>
+      <span className="fm-path fm-path-plane" aria-hidden="true">
+        <Logo size={92} />
+      </span>
+      <div className="fm-welcome-copy">
+        <h1>Design your first email</h1>
         <p>
-          Start with an order confirmation or build your own. You can edit and save drafts in Salesforce
-          before connecting.
+          Start with an order confirmation and save it in Salesforce. Connect FairMailer when you are ready to
+          send.
         </p>
-        <p role="status">{guidance(connection)}</p>
-        <div className="fm-steps-actions">
+        <div className="fm-actions">
+          <button type="button" className="fm-btn fm-primary is-large" onClick={onStart}>
+            Start designing
+          </button>
           <button
-            className="fm-btn fm-btn-primary"
-            disabled={!connection || checking}
-            onClick={retryable ? retry : setup}
+            type="button"
+            className="fm-btn is-large is-pale"
+            disabled={checking}
+            onClick={retryable ? onRetry : onSetup}
           >
             {checking
               ? 'Checking…'
               : retryable
-                ? 'Try again'
-                : progress
-                  ? 'Continue setup'
-                  : 'Connect FairMailer'}{' '}
-            <ArrowRight size={15} />
+                ? 'Check connection again'
+                : returning
+                  ? 'Reconnect FairMailer'
+                  : progress
+                    ? 'Continue setup'
+                    : 'Connect FairMailer'}
           </button>
-          <button className="fm-btn fm-btn-secondary" onClick={explore}>
-            Explore templates
-          </button>
-          {retryable && (
-            <button className="fm-btn fm-btn-ghost" onClick={setup}>
-              Setup
-            </button>
-          )}
         </div>
-        <small>
-          <LockKeyhole size={13} /> Save your key only in Salesforce External Credentials.
+        <small role="status">
+          {problem && !checking ? guidance(connection) : 'Your API key stays in Salesforce External Credentials.'}
         </small>
       </div>
       <OrderPreview />
-    </section>
+    </main>
   );
 }
 
@@ -85,29 +104,29 @@ export function ConnectionChecks({ info }: { info: ConnectionInfo | null }) {
   const verified = info?.domains.find((d) => d.status === 'verified');
   const checks = [
     ['Salesforce credential', info?.connected ? 'Accessible' : 'Check access', info?.connected],
-    ['API authentication', info?.connected ? 'Verified' : 'Unverified', info?.connected],
+    ['API key', info?.connected ? 'Accepted' : 'Not verified', info?.connected],
     [
       'Template sync',
-      info?.keyScope === 'manage' ? 'Manage' : info?.keyScope === 'read' ? 'Read only' : 'Unverified',
+      info?.keyScope === 'manage' ? 'Allowed' : info?.keyScope === 'read' ? 'Read only' : 'Not verified',
       info?.keyScope === 'manage',
     ],
     [
       'Sender domain',
-      verified?.domain || (info?.domainsChecked ? 'Verify a domain' : 'Unverified'),
+      verified?.domain || (info?.domainsChecked ? 'None verified' : 'Not verified'),
       !!verified,
     ],
   ] as const;
   return (
-    <div className="fm-checks">
+    <dl className="fm-facts">
       {checks.map(([label, value, ok]) => (
         <div key={label}>
-          <span>{label}</span>
-          <strong>
-            {ok && <CheckCircle2 size={14} />}
+          <dt>{label}</dt>
+          <dd className={ok ? 'is-ok' : ''}>
+            {ok && <Check size={16} />}
             {value}
-          </strong>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }

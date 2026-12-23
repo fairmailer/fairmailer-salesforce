@@ -1,106 +1,240 @@
-import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Search } from 'lucide-react';
 import { FAIRMAILER_MAX_BODY_BYTES, utf8ByteLength } from '../compiler/compileEmail';
+import { fieldLabel } from '../data/fieldLabels';
+import type { RecordSearchOption } from '../types/template';
 import type { StudioViewMode } from './StudioTopBar';
+import { useFields } from './TokenField';
+import { CopyButton, usePopover } from './ui';
 
 interface PreviewPaneProps {
   mode: Exclude<StudioViewMode, 'edit'>;
+  onModeChange: (mode: StudioViewMode) => void;
   subject: string;
+  /** With values filled in, for looking at. */
+  previewHtml: string;
+  /** With merge fields intact, as it is saved. */
   html: string;
+  backdropColor: string;
+  contentWidth: number;
+  targetObject: string;
+  recordLabel: string | null;
+  variables: string[];
+  values: Record<string, string>;
+  onValueChange: (variable: string, value: string) => void;
+  onSearchRecords: (term: string) => Promise<RecordSearchOption[]>;
+  onPickRecord: (record: RecordSearchOption) => Promise<void>;
+  onClearRecord: () => void;
   autoText: string;
   customText: string | null;
-  onCustomTextChange: (val: string | null) => void;
+  onCustomTextChange: (value: string | null) => void;
 }
 
-export const PreviewPane: React.FC<PreviewPaneProps> = ({
-  mode,
-  subject,
-  html,
-  autoText,
-  customText,
-  onCustomTextChange,
-}) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = (content: string) => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      void navigator.clipboard.writeText(content).catch(() => {});
-    }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
-  };
-
-  if (mode === 'desktop' || mode === 'mobile') {
-    const isMobile = mode === 'mobile';
-    return (
-      <div className="fm-preview-stage">
-        <div className={`fm-preview-device ${isMobile ? 'is-mobile' : 'is-desktop'}`}>
-          <div className="fm-preview-chrome">
-            <span className="fm-dot" />
-            <span className="fm-dot" />
-            <span className="fm-dot" />
-            <span className="fm-preview-subject">{subject || '(No subject)'}</span>
-          </div>
-          <iframe
-            className="fm-preview-iframe"
-            title={isMobile ? 'Mobile email preview' : 'Desktop email preview'}
-            sandbox=""
-            srcDoc={html}
-          />
-        </div>
-      </div>
-    );
-  }
+export function PreviewPane(props: PreviewPaneProps) {
+  const { mode, html, autoText, customText, onCustomTextChange } = props;
+  if (mode === 'desktop' || mode === 'mobile') return <Preview {...props} phone={mode === 'mobile'} />;
 
   if (mode === 'html') {
     const bytes = utf8ByteLength(html);
-    const pct = Math.min(100, Math.round((bytes / FAIRMAILER_MAX_BODY_BYTES) * 100));
     const over = bytes > FAIRMAILER_MAX_BODY_BYTES;
     return (
-      <div className="fm-code-stage">
-        <div className="fm-code-header">
-          <div className="fm-size-meter">
-            <span>
-              Compiled Email HTML: <strong>{(bytes / 1024).toFixed(1)} KB</strong> / 128 KB
-            </span>
-            <div className="fm-meter-track">
-              <div
-                className={`fm-meter-fill ${over ? 'is-over' : ''}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </div>
-          <button type="button" className="fm-btn fm-btn-secondary" onClick={() => handleCopy(html)}>
-            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy HTML'}
-          </button>
+      <div className="fm-code-view">
+        <div className="fm-code-head">
+          <h2>HTML</h2>
+          <span className={over ? 'is-over' : ''}>
+            {(bytes / 1024).toFixed(1)} KB of {FAIRMAILER_MAX_BODY_BYTES / 1024} KB
+            {over && '. Shorten this email before syncing.'}
+          </span>
+          <CopyButton value={html} label="Copy HTML" />
         </div>
-        <pre className="fm-code-block">{html}</pre>
+        <pre tabIndex={0}>{html}</pre>
       </div>
     );
   }
 
-  const activeText = customText !== null ? customText : autoText;
+  const text = customText ?? autoText;
   return (
-    <div className="fm-code-stage">
-      <div className="fm-code-header">
-        <label className="fm-toggle-label">
+    <div className="fm-code-view">
+      <div className="fm-code-head">
+        <h2>Plain text</h2>
+        <label className="fm-check">
           <input
             type="checkbox"
             checked={customText !== null}
             onChange={(e) => onCustomTextChange(e.target.checked ? autoText : null)}
           />
-          <span>Customize plain text manually (otherwise auto-generated from blocks)</span>
+          Write my own version
         </label>
-        <button type="button" className="fm-btn fm-btn-secondary" onClick={() => handleCopy(activeText)}>
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy Text'}
-        </button>
+        <CopyButton value={text} label="Copy text" />
       </div>
       <textarea
-        className="fm-text-editor"
+        aria-label="Plain text version"
         readOnly={customText === null}
-        value={activeText}
+        value={text}
         onChange={(e) => onCustomTextChange(e.target.value)}
       />
     </div>
   );
-};
+}
+
+function Preview({
+  phone,
+  onModeChange,
+  subject,
+  previewHtml,
+  backdropColor,
+  contentWidth,
+  ...rest
+}: PreviewPaneProps & { phone: boolean }) {
+  return (
+    <div className="fm-preview" style={{ backgroundColor: backdropColor }}>
+      <div className="fm-preview-bar">
+        <DataPicker {...rest} />
+        <div className="fm-segmented" role="group" aria-label="Screen size">
+          <button type="button" aria-pressed={!phone} onClick={() => onModeChange('desktop')}>
+            Desktop
+          </button>
+          <button type="button" aria-pressed={phone} onClick={() => onModeChange('mobile')}>
+            Phone
+          </button>
+        </div>
+      </div>
+      <div className={`fm-device ${phone ? 'is-phone' : ''}`} style={{ maxWidth: phone ? 375 : contentWidth + 80 }}>
+        <p className="fm-device-subject">{subject || 'No subject'}</p>
+        <iframe title={phone ? 'Phone preview' : 'Desktop preview'} sandbox="" srcDoc={previewHtml} />
+      </div>
+    </div>
+  );
+}
+
+function DataPicker({
+  targetObject,
+  recordLabel,
+  variables,
+  values,
+  onValueChange,
+  onSearchRecords,
+  onPickRecord,
+  onClearRecord,
+}: Pick<
+  PreviewPaneProps,
+  | 'targetObject'
+  | 'recordLabel'
+  | 'variables'
+  | 'values'
+  | 'onValueChange'
+  | 'onSearchRecords'
+  | 'onPickRecord'
+  | 'onClearRecord'
+>) {
+  const { fields } = useFields();
+  const records = usePopover();
+  const data = usePopover();
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<RecordSearchOption[] | null>(null);
+  const missing = useMemo(() => variables.filter((v) => !values[v]).length, [variables, values]);
+
+  useEffect(() => {
+    if (!records.open || !targetObject) return;
+    let active = true;
+    setFound(null);
+    const timer = window.setTimeout(() => {
+      onSearchRecords(query)
+        .then((list) => active && setFound(list))
+        .catch(() => active && setFound([]));
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [records.open, targetObject, query, onSearchRecords]);
+
+  if (!variables.length) return <span>No Salesforce fields in this email</span>;
+  return (
+    <div className="fm-preview-data">
+      <span>Showing</span>
+      <div className="fm-menu" ref={records.wrap}>
+        <button
+          type="button"
+          className="fm-btn is-value"
+          aria-expanded={records.open}
+          disabled={!targetObject}
+          onClick={() => records.setOpen(!records.open)}
+        >
+          {recordLabel ? (/^\d/.test(recordLabel) ? `${targetObject} ${recordLabel}` : recordLabel) : 'Example values'}
+          {targetObject && <ChevronDown size={16} />}
+        </button>
+        {records.open && (
+          <div className="fm-popover">
+            <label className="fm-search">
+              <Search size={15} />
+              <input
+                autoFocus
+                type="search"
+                aria-label={`Search ${targetObject} records`}
+                placeholder={`Search ${targetObject} records`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <div className="fm-popover-list">
+              {recordLabel && (
+                <button
+                  type="button"
+                  className="fm-row-btn"
+                  onClick={() => {
+                    onClearRecord();
+                    records.setOpen(false);
+                  }}
+                >
+                  <span>Example values</span>
+                </button>
+              )}
+              {found?.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="fm-row-btn"
+                  onClick={() => {
+                    records.setOpen(false);
+                    void onPickRecord(r);
+                  }}
+                >
+                  <span>{r.label}</span>
+                  {r.subtitle && <small>{r.subtitle}</small>}
+                </button>
+              ))}
+              {!found && <p className="fm-note">Searching…</p>}
+              {found?.length === 0 && <p className="fm-note">No {targetObject} records found.</p>}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="fm-menu" ref={data.wrap}>
+        <button
+          type="button"
+          className={`fm-link ${missing ? 'is-warning' : ''}`}
+          aria-expanded={data.open}
+          onClick={() => data.setOpen(!data.open)}
+        >
+          {missing ? `${missing} ${missing === 1 ? 'value' : 'values'} missing` : 'Edit values'}
+        </button>
+        {data.open && (
+          <div className="fm-popover is-values">
+            {variables.map((v) => (
+              <label key={v} className="fm-field">
+                <span title={v}>{fieldLabel(v, fields)}</span>
+                <input
+                  type="text"
+                  placeholder="No value"
+                  value={values[v] ?? ''}
+                  onChange={(e) => onValueChange(v, e.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

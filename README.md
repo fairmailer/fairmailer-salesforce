@@ -32,9 +32,9 @@ Use the [source install](#install-from-source-via-salesforce-cli) for this works
 
 ### Build a draft
 
-1. Open **FairMailer → Email Templates**. Choose **Brand kit** to set the company name, HTTPS logo, accent color and footer for new automation designs. This is shared across the org. Existing designs stay unchanged.
-2. Select a [starter workflow](https://fairmailer.com/integrations/salesforce#use-cases) or choose **Custom automation**. Check the object, recipient field, trigger, sender and unique template slug. The invoice, appointment and opportunity contact examples assume custom fields. The quote example requires Quotes.
-3. Choose **Download draft Flow** before opening the editor. The XML references the slug. Select **Design template**, review merge fields and preview with sample data. Save and sync using the same slug.
+1. Open **FairMailer → Email Templates**. Choose **Brand** to set the company name, HTTPS logo, accent color and footer for new automation designs. This is shared across the org. Existing designs stay unchanged.
+2. Open **Automations**, then select a [starter workflow](https://fairmailer.com/integrations/salesforce#use-cases) or choose **New automation**. Select an underlined word in the sentence to change it. Check the object, recipient field, trigger, sender and unique template slug. The invoice, appointment and opportunity contact examples assume custom fields. The quote example requires Quotes.
+3. Choose **Download draft Flow** before opening the editor. The XML references the slug. Select **Design the email**, review merge fields and preview with sample data. Save and sync using the same slug.
 4. Put the downloaded file under `force-app/main/default/flows/` in your Salesforce project. Validate it in a sandbox with `sf project deploy start --dry-run --source-dir force-app/main/default/flows --target-org my-sandbox`. Deploy the reviewed file to that sandbox as a draft. The gallery never installs or activates Flows.
 5. In Flow Builder add eligibility checks, a fault path and handling for empty addresses. Adjust the event key for repeat events such as reopening and resolving the same case. Check any scheduled path after a date change or cancellation. Test with controlled records and a Test key before authorizing live delivery.
 
@@ -45,7 +45,7 @@ An admin can add **FairMailer Email Activity** to a Lightning record page or add
 - Select **New email**, review the recipient and sender, then choose a synced template or write a message. You can schedule up to 72 hours ahead. Review the confirmation before sending.
 - Attach the latest version of a linked Salesforce File. An inline message can also include a PDF summary and 1–50 accessible product lines from an Order, Quote or Opportunity. The combined attachment limit is 500,000 bytes. The Flow inputs are `fileVersionId`, `attachPdf` and `includeItems`. Add them explicitly to the action when needed.
 - The component shows up to 30 accessible FairMailer activity entries for the record. Flow requests need a record ID and idempotency key. The private activity object stores delivery metadata and a hashed event key. It omits recipients, message bodies and file contents.
-- Choose **Refresh status** to check delivery or bounce status. This requires API read access. Check the delivery log before retrying an uncertain send. An unchanged retry keeps its request ID while the editor stays open. **Resend template** starts a new request with the current design and record data. Review the address and select attachments again.
+- Select an email, then choose **Refresh status** to check delivery or bounce status. This requires API read access. Check the delivery log before retrying an uncertain send. An unchanged retry keeps its request ID while the editor stays open. **Send again** starts a new request with the current design and record data. Review the address and select attachments again.
 
 ### Optional AI drafts
 
@@ -155,7 +155,7 @@ Prefer to review or deploy from source code directly?
 
 ## Use Templates in Salesforce Flow
 
-Create the Order Confirmation starter in Email Templates, check its field permissions and select **Save & Sync**. Use a test Order with a billing contact you control. Trigger only when the order first becomes activated. In an after-save record-triggered Flow, place **Send Transactional Email** on an **asynchronous path** (callouts are not allowed in the same transaction as record save):
+Create the Order Confirmation starter in Email Templates, check its field permissions and select **Save & sync**. Use a test Order with a billing contact you control. Trigger only when the order first becomes activated. In an after-save record-triggered Flow, place **Send Transactional Email** on an **asynchronous path** (callouts are not allowed in the same transaction as record save):
 
 | Input | Example |
 | --- | --- |
@@ -191,7 +191,7 @@ System.debug(results[0].deferred ? 'Deferred' :
 
 ## Frequently asked questions
 
-**Can I build responsive templates without HTML?** Open Email Templates, select a starter and drag in blocks. Choose Merge Fields to insert accessible fields. Check Desktop and Mobile before syncing.
+**Can I build responsive templates without HTML?** Open Email Templates, select a starter and drag in blocks. Select a block, then insert accessible Salesforce fields from the panel on the right. Check Desktop and Phone in Preview before syncing.
 
 **Can I use an external email API from Flow?** The invocable action calls FairMailer with a Named Credential. For inline messages, supply a subject and a text or HTML body instead of a template slug. Review what customer data leaves Salesforce before enabling the Flow.
 
