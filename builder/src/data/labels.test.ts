@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recipes } from './automations';
 import { describeTrigger, sentence } from './automationText';
-import { exampleValues, fieldLabel, splitTokens } from './fieldLabels';
+import { exampleValues, fieldLabel, splitTokens, suggestedFields } from './fieldLabels';
 import type { MergeFieldOption } from '../types/template';
 
 const field = (apiName: string, label: string): MergeFieldOption => ({
@@ -44,6 +44,13 @@ describe('Automation sentences', () => {
     expect(say('payment-reminder')).toBe(
       '3 days before an invoice reaches its due date, if status is open, send “Remind before payment” to the billing email.',
     );
+  });
+  it('suggests the record field once and names the related ones after their parent', () => {
+    const lead = (apiName: string, label: string) => ({ ...field(apiName, label), mergeToken: `{{Lead.${apiName}}}` });
+    const fields = [lead('Owner.FirstName', 'Owner > First Name'), lead('CreatedBy.FirstName', 'Created By > First Name'), lead('FirstName', 'First Name'), lead('CreatedDate', 'Created Date'), lead('Company', 'Company')];
+    expect(suggestedFields(fields).map((f) => f.apiName)).toEqual(['FirstName', 'Company', 'CreatedDate']);
+    expect(fieldLabel('Lead.FirstName', fields)).toBe('First name');
+    expect(fieldLabel('Lead.Owner.FirstName', fields)).toBe('Owner first name');
   });
   it('lets every trigger setting be edited from the sentence', () => {
     for (const r of recipes) {

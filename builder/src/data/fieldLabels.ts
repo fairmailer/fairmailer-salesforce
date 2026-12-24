@@ -17,10 +17,12 @@ export function splitTokens(value: string): Piece[] {
   return out;
 }
 
-/** Billing_Email__c -> "billing email", BillToContact -> "bill to contact" */
+/** Billing_Email__c -> "billing email", npsp__Primary_Contact__r.Email -> "primary contact email" */
 export function humanize(name: string): string {
   return name
-    .replace(/__[cr]$/i, '')
+    .split('.')
+    .map((part) => part.replace(/^[a-z][a-z0-9]*__(?=\w+__[cr]$)/i, '').replace(/__[cr]$/i, ''))
+    .join(' ')
     .replace(/[_.-]+/g, ' ')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .trim()
@@ -40,10 +42,23 @@ function sentenceCase(label: string): string {
 
 const NEEDS_PARENT = /^(name|email|phone|title|id|status|type|number|description)$/;
 
+const lastPart = (path: string) => path.slice(path.lastIndexOf('.') + 1);
+const nameCounts = new WeakMap<MergeFieldOption[], Map<string, number>>();
+/** Lead has one first name, but its owner, manager and creator have one too. */
+function isShared(name: string, fields: MergeFieldOption[]): boolean {
+  let counts = nameCounts.get(fields);
+  if (!counts) {
+    counts = new Map();
+    for (const f of fields) counts.set(lastPart(f.apiName), (counts.get(lastPart(f.apiName)) || 0) + 1);
+    nameCounts.set(fields, counts);
+  }
+  return (counts.get(name) || 0) > 1;
+}
+
 export function fieldLabel(path: string, fields: MergeFieldOption[] = []): string {
   const parts = path.split('.');
   const last = humanize(parts[parts.length - 1]);
-  if (parts.length > 2 && NEEDS_PARENT.test(last)) {
+  if (parts.length > 2 && (NEEDS_PARENT.test(last) || isShared(parts[parts.length - 1], fields))) {
     return capital(`${humanize(parts[parts.length - 2])} ${last}`);
   }
   const known = fields.find((f) => f.mergeToken === `{{${path}}}`);
@@ -52,13 +67,22 @@ export function fieldLabel(path: string, fields: MergeFieldOption[] = []): strin
   return capital(last);
 }
 
-const RANK = [/FirstName$/, /Number$/, /(Amount|Total)$/i, /Date/, /Account\.Name$/, /(^|\.)Name$/, /Status/, /Subject/];
+/** Salesforce keeps these for itself. Nobody writes them in an email. */
+const SYSTEM = /^(Created|Converted|EmailBounced|Last(Activity|Modified|Viewed|Referenced|Transfer|CURequest|CUUpdate)|SystemModstamp|FirstCall|FirstEmail)/;
+const RANK = [/FirstName$/, /(Order|Case|Quote|Contract|Invoice|Document)_?Number(__c)?$/, /(Amount|Total)(__c)?$/i, /^LastName$/, /^Company$/, /Date/, /Account\.Name$/, /(^|\.)Name$/, /Status/, /Subject/, /^Email$/];
 export function suggestedFields(fields: MergeFieldOption[], max = 6): MergeFieldOption[] {
   const rank = (f: MergeFieldOption) => {
+    if (SYSTEM.test(lastPart(f.apiName))) return RANK.length + 1;
     const i = RANK.findIndex((re) => re.test(f.apiName));
     return i < 0 ? RANK.length : i;
   };
-  return [...fields].sort((a, b) => rank(a) - rank(b)).slice(0, max);
+  const depth = (f: MergeFieldOption) => f.apiName.split('.').length;
+  const seen = new Set<string>();
+  // The record's own field wins over the same field on a related record.
+  return [...fields]
+    .sort((a, b) => rank(a) - rank(b) || depth(a) - depth(b))
+    .filter((f) => !seen.has(lastPart(f.apiName)) && seen.add(lastPart(f.apiName)))
+    .slice(0, max);
 }
 
 const EXAMPLES: Record<string, string> = {
