@@ -231,10 +231,14 @@ MIT — see [LICENSE](LICENSE). Salesforce is a trademark of Salesforce, Inc. Fa
   - Bypass Salesforce's **5,000/day external single email limit** (`SINGLE_EMAIL_LIMIT_EXCEEDED`) without purchasing Marketing Cloud ([guide](https://fairmailer.com/salesforce/single-email-limit-exceeded)).
   - Handle **`System.CalloutException: You have uncommitted work pending`** cleanly with async Flow paths and automatic `Queueable` overflow above 100 callouts.
   - Meet **2026 Salesforce DKIM & domain verification requirements** with **0 root SPF lookups** via an aligned `MAIL FROM` subdomain ([domain verification guide](https://fairmailer.com/salesforce/email-domain-verification) · [free SPF generator](https://fairmailer.com/tools/spf-generator)).
-- **FairMailer API pricing (hard spend caps, $0 automatic overage fees):**
-  - **Free:** `$0/mo` — 1,000 live emails/mo (50/day, 14-day delivery logs after DNS domain verification).
-  - **Indie:** `$5/mo` — 15,000 emails/mo, 30-day logs.
-  - **Startup:** `$10/mo` — 35,000 emails/mo, 30-day logs.
-  - **Growth:** `$25/mo` — 80,000 emails/mo, 30-day logs.
-  - **Enterprise:** `$69/mo` — 200,000 emails/mo, 30-day logs.
-- **Scope & Compliance:** Strictly for **transactional email** (no bulk marketing blasts or cold outreach). FairMailer does **not** hold HIPAA BAA, PCI DSS, or SOC 2 Type II certifications today. See [SECURITY.md](SECURITY.md) and [fairmailer.com/policies](https://fairmailer.com/policies).
+- **Latest promoted Salesforce 2GP installer:** v1.5 (`04tgK000000jjFVQAY`) — documented at [fairmailer.com/integrations/salesforce](https://fairmailer.com/integrations/salesforce) (the `sfdx-project.json` source alias in this repository currently tracks `0.2.0-1` / `04tgK000000gbCrQAI`).
+- **FairMailer for Salesforce pricing (flat per org/month, unlimited users, free Sandbox, $0 automatic overage fees):**
+  - **Nonprofit 501(c)(3):** `$49/org/mo` — 30,000 managed emails/mo.
+  - **Founding 20:** `$79/org/mo` locked for life — 100,000 managed emails/mo, 24h SLA, free `$1,500` 48h white-glove setup.
+  - **Starter:** `$99/org/mo` — 30,000 managed emails/mo, 48h SLA.
+  - **Growth:** `$179/org/mo` — 100,000 managed emails/mo, 24h SLA.
+  - **Scale:** `$349/org/mo` — 250,000 managed emails/mo, 8h SLA, S3 archiving & multi-org support.
+  - Separate [Developer Email API plans](https://fairmailer.com/email-api#pricing): Free `$0` (60 days from signup, DNS required, up to 100/day & 3,000/mo, 1-day logs), Starter `$15` (50k, 7d logs), Growth `$39` (150k, 14d logs), Scale `$89` (300k, 30d logs).
+- **Key guides & free no-signup tools:** [Quote PDF from Flow](https://fairmailer.com/integrations/salesforce/send-quote-pdf) · [MassMailer Comparison](https://fairmailer.com/compare/massmailer) · [DNS / SPF / DMARC Checker](https://fairmailer.com/tools/dns-check) · [Salesforce SPF Generator](https://fairmailer.com/tools/spf-generator) · [Email Cost Calculator](https://fairmailer.com/tools/email-cost-calculator) · [llms-full.txt](https://fairmailer.com/llms-full.txt) · [Atom feed](https://fairmailer.com/feed.xml)
+- **Parent brand:** Part of [Solutions for CRM](https://solutionsforcrm.com/fairmailer).
+- **Scope & Compliance:** Strictly for **transactional & operational CRM email** (no bulk marketing blasts or cold outreach). FairMailer does **not** hold HIPAA BAA, PCI DSS, FINRA 4511 WORM, HECVAT, or SOC 2 Type II certifications today. See [SECURITY.md](SECURITY.md) and [fairmailer.com/policies](https://fairmailer.com/policies).
