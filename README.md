@@ -4,7 +4,7 @@
 
 [1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Automation workspace](#automation-workspace) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
 
-**Unlocked Package (2GP) v0.2.0 (`04tgK000000gbCrQAI`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
+**Unlocked Package (2GP) v1.5.0 (`04tgK000000jjFVQAY`)** · MIT license · Install directly in Sandbox or Production without cloning Git. Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Live sends require a FairMailer workspace.
 
 [![Order confirmation in the visual email editor with Salesforce merge fields](docs/studio.png)](https://fairmailer.com/integrations/salesforce)
 
@@ -26,7 +26,7 @@
 
 ## Automation workspace
 
-Use the [source install](#install-from-source-via-salesforce-cli) for this workspace. The v0.2.0 installer includes the editor and guided connection. Its Flow setup is manual.
+Use the [source install](#install-from-source-via-salesforce-cli) for this workspace. For the current v1.5.0 installer, follow the [package setup guide](https://fairmailer.com/integrations/salesforce). The source snapshot here targets an earlier version.
 
 [![Twelve starter automations in Email Templates](docs/automation-workspace.png)](https://fairmailer.com/integrations/salesforce#use-cases)
 
@@ -70,7 +70,7 @@ Salesforce Lightning App ("FairMailer")
 
 ## Connect from Email Templates
 
-The guided setup is included in the v0.2.0 Unlocked Package below and in the current source.
+The guided setup is included in the v1.5.0 Unlocked Package below and in the current source.
 
 1. Open **App Launcher → FairMailer → Email Templates**. Choose **Explore templates** to start a Salesforce draft without connecting, or **Connect FairMailer** to configure sync.
 2. Open [API keys](https://fairmailer.com/dashboard/keys?integration=salesforce). Review **Salesforce**, **Test**, **Manage** before creating the key. Manage can change other workspace resources. Keep this credential restricted to approved users.
@@ -92,15 +92,15 @@ If key type, permission or domain verification is unavailable, the test dialog o
 
 ## 1-Click Install (Unlocked Package)
 
-Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000gbCrQAI`, promoted 2GP Unlocked Package, upgradeable in place):
+Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000jjFVQAY`, promoted 2GP Unlocked Package, upgradeable in place):
 
-- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gbCrQAI)**
-- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000gbCrQAI)**
+- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000jjFVQAY)**
+- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000jjFVQAY)**
 
 Or install in one command with Salesforce CLI (no `git clone` needed):
 
 ```sh
-sf package install --package 04tgK000000gbCrQAI --target-org my-org --wait 10
+sf package install --package 04tgK000000jjFVQAY --target-org my-org --wait 10
 ```
 
 After installation:
@@ -238,7 +238,7 @@ MIT — see [LICENSE](LICENSE). Salesforce is a trademark of Salesforce, Inc. Fa
   - **Starter:** `$99/org/mo` — 30,000 managed emails/mo, 48h SLA.
   - **Growth:** `$179/org/mo` — 100,000 managed emails/mo, 24h SLA.
   - **Scale:** `$349/org/mo` — 250,000 managed emails/mo, 8h SLA, S3 archiving & multi-org support.
-  - Separate [Developer Email API plans](https://fairmailer.com/email-api#pricing): Free `$0` (60 days from signup, DNS required, up to 100/day & 3,000/mo, 1-day logs), Starter `$15` (50k, 7d logs), Growth `$39` (150k, 14d logs), Scale `$89` (300k, 30d logs).
+  - Separate [Developer Email API plans](https://fairmailer.com/email-api#pricing): Free `$0` (60 days from signup, DNS required, up to 10/day & 300/mo, 1-day logs), Starter `$15` (50k, 7d logs), Growth `$39` (150k, 14d logs), Scale `$89` (300k, 30d logs).
 - **Key guides & free no-signup tools:** [Quote PDF from Flow](https://fairmailer.com/integrations/salesforce/send-quote-pdf) · [MassMailer Comparison](https://fairmailer.com/compare/massmailer) · [DNS / SPF / DMARC Checker](https://fairmailer.com/tools/dns-check) · [Salesforce SPF Generator](https://fairmailer.com/tools/spf-generator) · [Email Cost Calculator](https://fairmailer.com/tools/email-cost-calculator) · [llms-full.txt](https://fairmailer.com/llms-full.txt) · [Atom feed](https://fairmailer.com/feed.xml)
 - **Parent brand:** Part of [Solutions for CRM](https://solutionsforcrm.com/fairmailer).
 - **Scope & Compliance:** Strictly for **transactional & operational CRM email** (no bulk marketing blasts or cold outreach). FairMailer does **not** hold HIPAA BAA, PCI DSS, FINRA 4511 WORM, HECVAT, or SOC 2 Type II certifications today. See [SECURITY.md](SECURITY.md) and [fairmailer.com/policies](https://fairmailer.com/policies).
