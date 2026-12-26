@@ -8,33 +8,37 @@ export const sampleOrder = {
   'Order.TotalAmount': '129.00',
 };
 
-export function guidance(c: ConnectionInfo | null) {
+export function guidance(c: ConnectionInfo | null, firstRun = false) {
   if (!c) return 'Checking your connection…';
   if (c.needsManageScope || c.issue === 'access')
-    return 'Check workspace access and use a Manage key for template sync.';
+    return 'This key cannot manage templates. Send-only keys work in Flows and record actions, while Template Studio needs a Manage key.';
   if (c.connected) return 'FairMailer is connected.';
   switch (c.issue) {
     case 'invalid':
       return 'FairMailer rejected this key. Replace it in Salesforce, then verify again.';
     case 'credential':
-      return 'Salesforce can’t access FairMailer yet. Check the saved key and your permission set.';
+      return firstRun
+        ? "Ready to design locally · Connect FairMailer whenever you're ready to send."
+        : 'Salesforce can’t access FairMailer yet. Check the saved key and your permission set.';
     default:
       return 'Connection check unavailable. Retry before changing your settings.';
   }
 }
 
+type PrefKey = 'focus' | 'step' | 'recent' | 'connected' | 'starBannerDismissed' | 'hideNext';
+
 // Only IDs and navigation state belong here. Private browsing can block storage.
 export function preferences(user: string) {
   const prefix = 'fm:studio:' + user + ':';
   return {
-    read(name: 'step' | 'recent' | 'connected') {
+    read(name: PrefKey) {
       try {
         return user ? localStorage.getItem(prefix + name) : null;
       } catch {
         return null;
       }
     },
-    write(name: 'step' | 'recent' | 'connected', value: string) {
+    write(name: PrefKey, value: string) {
       try {
         if (user) localStorage.setItem(prefix + name, value);
       } catch {

@@ -10,7 +10,11 @@
     "build:builder": "npm --prefix builder run build",
     "test:builder": "npm --prefix builder run test",
     "typecheck:builder": "npm --prefix builder run typecheck",
-    "deploy:validate": "sf project deploy start --dry-run --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest --tests FairMailerWorkspaceTest",
-    "deploy:sandbox": "sf project deploy start --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest --tests FairMailerWorkspaceTest"
+    "deploy:validate": "sf project deploy start --dry-run --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerCredentialTest --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest --tests FairMailerWorkspaceTest --tests FairMailerFlowTest --tests FairMailerSequenceTest --tests FairMailerBulkAndSyncTest --tests FairMailerVolumeTest --tests FairMailerMarketingTest --tests FairMailerCareTest",
+    "deploy:sandbox": "sf project deploy start --source-dir force-app --test-level RunSpecifiedTests --tests FairMailerCredentialTest --tests FairMailerSendEmailTest --tests FairMailerSchemaServiceTest --tests FairMailerTemplateControllerTest --tests FairMailerWorkspaceTest --tests FairMailerFlowTest --tests FairMailerSequenceTest --tests FairMailerBulkAndSyncTest --tests FairMailerVolumeTest --tests FairMailerMarketingTest --tests FairMailerCareTest",
+    "qa:flows": "node builder/qa/flows.mjs",
+    "qa:studio": "npm run build:builder && node builder/qa/studio.mjs",
+    "qa:live": "node builder/qa/live-studio.mjs",
+    "qa:runtime": "node builder/qa/runtime.mjs"
   }
 }

@@ -23,6 +23,34 @@ public with sharing class FairMailerClient {
         return request('POST', '/v1/emails', payload, headers, new Set<Integer>{ 202 });
     }
 
+    /**
+     * Queues 1 to 100 messages in a single HTTP callout via POST /v1/emails/batch.
+     * FairMailer applies the batch Idempotency-Key header as KEY#index for 24 hours.
+     */
+    public static ApiResponse sendBatch(List<Map<String, Object>> payloads, String idempotencyKey) {
+        Map<String, String> headers = new Map<String, String>();
+        if (String.isNotBlank(idempotencyKey)) {
+            headers.put('Idempotency-Key', idempotencyKey);
+        }
+        return request('POST', '/v1/emails/batch', payloads, headers, new Set<Integer>{ 202 });
+    }
+
+    public static ApiResponse listEmails(Integer limitRows) {
+        String path = '/v1/emails';
+        if (limitRows != null && limitRows > 0) {
+            path += '?limit=' + String.valueOf(limitRows);
+        }
+        return request('GET', path, null, null, new Set<Integer>{ 200 });
+    }
+
+    public static ApiResponse listEmailsPage(String afterCursor) {
+        String path = '/v1/emails';
+        if (String.isNotBlank(afterCursor)) {
+            path += '?after=' + EncodingUtil.urlEncode(afterCursor.trim(), 'UTF-8');
+        }
+        return request('GET', path, null, null, new Set<Integer>{ 200 });
+    }
+
     public static ApiResponse listTemplates() {
         return request('GET', '/v1/templates', null, null, new Set<Integer>{ 200 });
     }

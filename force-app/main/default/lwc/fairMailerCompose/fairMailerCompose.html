@@ -1,0 +1,15 @@
+<template>
+    <lightning-modal-header label="New email"></lightning-modal-header>
+    <lightning-modal-body>
+        <div class="who">
+            <lightning-radio-group label="Send to" type="button" options={options}
+                value={entity} onchange={changeEntity}></lightning-radio-group>
+            <lightning-record-picker label={pickerLabel} object-api-name={entity}
+                value={recordId} onchange={select}></lightning-record-picker>
+        </div>
+        <template lwc:if={recordId}>
+            <c-fair-mailer-activity allow-tracking record-id={recordId}></c-fair-mailer-activity>
+        </template>
+    </lightning-modal-body>
+    <lightning-modal-footer><lightning-button label="Close" onclick={done}></lightning-button></lightning-modal-footer>
+</template>

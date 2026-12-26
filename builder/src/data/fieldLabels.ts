@@ -100,9 +100,18 @@ const EXAMPLES: Record<string, string> = {
   status: 'In progress',
   priority: 'High',
   app_name: 'Acme',
+  event_time: '6:30 PM',
+  event_place: 'The Glasshouse, 12 Harbor Street',
   code: '481206',
+  grandtotal: '$4,250.00',
+  org_ein: 'XX-XXXXXXX',
+  job_title: 'Java Developer',
   update_note: 'Our team has replied and is waiting for your answer.',
 };
+
+/** Deadlines in an example should not be in the past. */
+const soon = () =>
+  new Date(Date.now() + 21 * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** Example values for previews. Unknown variables are left out, so they stay visible as missing. */
 export function exampleValues(paths: string[]): Record<string, string> {
@@ -114,6 +123,7 @@ export function exampleValues(paths: string[]): Record<string, string> {
     const parent = (parts[parts.length - 2] || '').toLowerCase();
     if (EXAMPLES[key]) out[path] = EXAMPLES[key];
     else if (key === 'name') out[path] = /account|invoice/.test(parent) ? (parent.startsWith('invoice') ? 'INV-2087' : 'Northwind') : 'Sarah Lane';
+    else if (/^(expir|end|due|renew)/.test(key) && /date$/.test(key)) out[path] = soon();
     else if (/date$/.test(key) || key === 'start') out[path] = 'Dec 24, 2026';
     else if (/(amount|total)$/.test(key)) out[path] = '129.00';
     else if (/_?url$/.test(key)) out[path] = 'https://example.com';

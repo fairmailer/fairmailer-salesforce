@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Store_Content__c</fullName>
+    <label>Keep a copy of sent emails</label>
+    <defaultValue>false</defaultValue><type>Checkbox</type>
+</CustomField>

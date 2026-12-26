@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSetGroup xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Combines FairMailer Admin and FairMailer Connect for one-step administrator assignment.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>FairMailer Admin Full</label>
+    <permissionSets>FairMailer_Admin</permissionSets>
+    <permissionSets>FairMailer_Connect</permissionSets>
+    <status>Updated</status>
+</PermissionSetGroup>

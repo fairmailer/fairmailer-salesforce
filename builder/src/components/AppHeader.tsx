@@ -1,10 +1,13 @@
 import logo from '../assets/fairmailer-logo.png';
 import type { ConnectionInfo } from '../types/template';
 
-export type Page = 'templates' | 'automations' | 'brand';
+export type Page = 'home' | 'templates' | 'automations' | 'send' | 'campaigns' | 'activity' | 'brand' | 'health';
 const PAGES: [Page, string][] = [
+  ['home', 'Home'],
   ['templates', 'Templates'],
   ['automations', 'Automations'],
+  ['send', 'Bulk send'],
+  ['activity', 'Activity'],
   ['brand', 'Brand'],
 ];
 
@@ -42,19 +45,23 @@ export function AppHeader({
         FairMailer
       </div>
       <nav aria-label="Main">
-        {PAGES.map(([id, label]) => (
+        {PAGES.filter(([id]) => id !== 'home' || !demo).map(([id, label]) => (
           <button
             key={id}
             type="button"
             className="fm-btn"
-            aria-current={page === id ? 'page' : undefined}
+            aria-current={(page === 'campaigns' ? 'send' : page) === id ? 'page' : undefined}
             onClick={() => onPage(id)}
           >
             {label}
           </button>
         ))}
       </nav>
-      <button type="button" className="fm-btn fm-connection" onClick={onSetup}>
+      <button type="button" className="fm-btn fm-connection"
+        title={linked ? 'Open delivery health' : undefined}
+        aria-current={page === 'health' ? 'page' : undefined}
+        onClick={() => (linked ? onPage('health') : onSetup())}
+      >
         <span className={`fm-status ${linked ? 'is-synced' : 'is-draft'}`}>
           <i />
           {!connection || (checking && !linked) ? 'Checking connection' : linked ? key : 'Not connected'}

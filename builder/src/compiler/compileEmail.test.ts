@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   applySampleValues,
@@ -53,6 +54,26 @@ describe('compileEmail utilities', () => {
       expect(html).toContain('role="presentation"');
       expect(utf8ByteLength(html)).toBeLessThan(FAIRMAILER_MAX_BODY_BYTES);
       expect(text.length).toBeGreaterThan(20);
+    }
+  });
+
+  it('keeps the sample company name out of card text, where brand settings cannot replace it', () => {
+    for (const preset of STARTER_PRESETS.filter((p) => p.document().blocks.some((b) => b.type === 'image'))) {
+      const rest = preset.document().blocks.map((b) => ({ ...b, brandName: '', companyName: '' }));
+      expect(preset.subject + JSON.stringify(rest)).not.toContain('Acme');
+    }
+  });
+
+  it('gives every pictured starter a public JPG that exists in the website folder', () => {
+    const pictures = STARTER_PRESETS.flatMap((p) => p.document().blocks.filter((b) => b.type === 'image'));
+    expect(pictures).toHaveLength(6);
+    for (const block of pictures) {
+      if (block.type !== 'image') continue;
+      expect(block.alt).not.toBe('');
+      const [, file] = block.src.match(/^https:\/\/fairmailer\.com\/email\/([a-z-]+\.jpg)$/) || [];
+      expect(file).toBeTruthy();
+      // The website folder is absent when this app is checked out on its own.
+      if (existsSync('../../../website')) expect(existsSync(`../../../website/email/${file}`)).toBe(true);
     }
   });
 

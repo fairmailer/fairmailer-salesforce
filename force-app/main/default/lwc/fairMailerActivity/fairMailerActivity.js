@@ -1,13 +1,20 @@
 import { api, LightningElement } from 'lwc';
 import load from '@salesforce/apex/FairMailerActivity.load';
+import trackedCompose from '@salesforce/apex/FairMailerHome.trackedCompose';
 import compose from '@salesforce/apex/FairMailerActivity.compose';
 import refreshStatus from '@salesforce/apex/FairMailerActivity.refreshStatus';
+import saveDefaultSender from '@salesforce/apex/FairMailerDesign.saveDefaultSender';
 
 const option = (label, value) => ({ label, value });
 const DONE = ['sent', 'delivered', 'opened', 'clicked'];
 const FAILED = ['failed', 'retryable', 'bounced', 'complained', 'rejected', 'suppressed'];
 const WORDS = { failed: 'Not sent', retryable: 'Not sent. You can try again.', complained: 'Marked as spam' };
-const hidden = () => ({ fileVersionId: false, scheduledAt: false });
+const hidden = () => ({ files: false, scheduledAt: false, log: false, cc: false });
+const MAX_FILES = 5;
+const MAX_BYTES = 1572864;
+const size = (bytes) => (bytes < 1000000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1000000).toFixed(1)} MB`);
+const addresses = (text) => (text || '').split(/[,;\s]+/).filter(Boolean);
+const hasWords = (html) => Boolean((html || '').replace(/<[^>]*>|&nbsp;|\s/g, ''));
 
 /** Stored statuses look like "delivered" or "Test · delivered". */
 function describe(value) {
@@ -20,22 +27,32 @@ function describe(value) {
 
 const empty = () => ({
   recipient: '',
+  tracking: false,
   sender: '',
+  caseReplyTo: '',
   subject: '',
-  textBody: '',
+  cc: '',
+  htmlBody: '',
   templateSlug: '',
   scheduledAt: '',
-  fileVersionId: '',
+  files: [],
+  logRecordId: '',
   includeItems: false,
   attachPdf: false,
 });
 export default class FairMailerActivity extends LightningElement {
+  @api allowTracking = false;
+  eventToken;
   source;
   busy = false;
   notice = '';
   failed = false;
   openId;
   shown = hidden();
+  startBody = '';
+  logEntity = 'Opportunity';
+  formats = ['bold', 'italic', 'underline', 'list', 'link', 'clean'];
+  hideLabel = false;
   focusNext;
   editing = false;
   confirmed = false;
@@ -90,13 +107,54 @@ export default class FairMailerActivity extends LightningElement {
     ].map((o) => ({ ...o, selected: o.value === this.draft.templateSlug }));
   }
   get files() {
-    const files = this.data?.files || [];
-    return [
-      option(files.length ? 'Choose a file' : 'No files on this record', ''),
-      ...files.map((x) =>
-        option(x.ContentDocument.Title, x.ContentDocument.LatestPublishedVersionId),
-      ),
-    ].map((o) => ({ ...o, selected: o.value === this.draft.fileVersionId }));
+    return (this.data?.files || []).map(({ ContentDocument: d }) => ({
+      id: d.LatestPublishedVersionId,
+      name: d.FileExtension ? `${d.Title}.${d.FileExtension}` : d.Title,
+      size: size(d.ContentSize),
+      bytes: d.ContentSize,
+      checked: this.draft.files.includes(d.LatestPublishedVersionId),
+    }));
+  }
+  get fileProblem() {
+    const chosen = this.files.filter((f) => f.checked);
+    if (chosen.length + (this.draft.attachPdf ? 1 : 0) > MAX_FILES) return 'Attach up to 5 files.';
+    return chosen.reduce((sum, f) => sum + f.bytes, 0) > MAX_BYTES ? 'These files are over 1.5 MB together. Remove one.' : '';
+  }
+  get fileNote() {
+    return this.fileProblem || 'Up to 5 files, 1.5 MB together.';
+  }
+  get fileNoteClass() {
+    return this.fileProblem ? 'hint is-bad' : 'hint';
+  }
+  /** Contacts on this deal or account. The first pick is the recipient, the rest get a copy. */
+  get people() {
+    const to = this.draft.recipient.toLowerCase();
+    const copies = addresses(this.draft.cc).map((a) => a.toLowerCase());
+    return (this.data?.people || []).map((p) => {
+      const email = p.email.toLowerCase();
+      const on = email === to || copies.includes(email);
+      return { ...p, label: p.role ? `${p.name}, ${p.role}` : p.name, pressed: String(on), on, look: on ? 'person is-on' : 'person' };
+    });
+  }
+  get hasPeople() {
+    return this.people.length > 0;
+  }
+  get canAddEveryone() {
+    return this.people.length > 1 && this.people.length <= 11 && this.people.some((p) => !p.on);
+  }
+  get showCc() {
+    return this.shown.cc || Boolean(this.draft.cc);
+  }
+  get showTracking() {
+    return this.allowTracking && !addresses(this.draft.cc).length;
+  }
+  get noSignature() {
+    return this.data && !this.data.signature;
+  }
+  get logOptions() {
+    return ['Opportunity', 'Account', 'Case']
+      .filter((o) => o !== this.data?.entity)
+      .map((o) => ({ ...option(o, o), selected: o === this.logEntity }));
   }
   get rows() {
     const names = new Map((this.data?.templates || []).map((t) => [t.Slug__c, t.Name]));
@@ -106,14 +164,15 @@ export default class FairMailerActivity extends LightningElement {
       const isOpen = r.Id === this.openId;
       return {
         ...r,
-        label: names.get(r.Template__c) || r.Template__c || 'Direct email',
+        label: r.Subject__c || names.get(r.Template__c) || r.Template__c || 'Direct email',
+        kept: r.Body__c,
         status: text,
         scheduledFor: code === 'scheduled' ? r.Scheduled__c : null,
         dot: 'dot ' + kind,
         tone: kind === 'bad' ? 'status is-bad' : 'status',
         url: 'https://fairmailer.com/dashboard/emails?id=' + encodeURIComponent(r.EmailId__c),
         canReuse,
-        noActions: !canReuse && !r.EmailId__c,
+        noActions: !canReuse && !r.EmailId__c && !r.Body__c,
         isOpen,
         expanded: String(isOpen),
       };
@@ -121,6 +180,9 @@ export default class FairMailerActivity extends LightningElement {
   }
   get hasRows() {
     return this.rows.length > 0;
+  }
+  get isCase() {
+    return this.data?.entity === 'Case';
   }
   get supportsRows() {
     return ['Opportunity', 'Quote', 'Order'].includes(this.data?.entity);
@@ -135,13 +197,19 @@ export default class FairMailerActivity extends LightningElement {
     return !this.notice ? 'notice is-empty' : this.failed ? 'notice is-bad' : 'notice';
   }
   get fileExpanded() {
-    return String(this.shown.fileVersionId);
+    return String(this.shown.files);
+  }
+  get logExpanded() {
+    return String(this.shown.log);
+  }
+  get logLabel() {
+    return this.shown.log ? 'Log on this record' : 'Log on another record';
   }
   get laterExpanded() {
     return String(this.shown.scheduledAt);
   }
   get fileLabel() {
-    return this.shown.fileVersionId ? 'Remove file' : 'Attach a file';
+    return this.shown.files ? 'Remove files' : 'Attach files';
   }
   get laterLabel() {
     return this.shown.scheduledAt ? 'Send now instead' : 'Send later';
@@ -158,20 +226,73 @@ export default class FairMailerActivity extends LightningElement {
   toggle(event) {
     const { field } = event.currentTarget.dataset;
     this.shown = { ...this.shown, [field]: !this.shown[field] };
-    if (this.draft[field]) {
-      this.draft = { ...this.draft, [field]: '' };
-      this.resetKey();
-    }
+    if (this.shown[field] && field === 'cc') this.focusNext = 'input[name="cc"]';
+    this.patch(
+      field === 'files' ? { files: [] } : field === 'log' ? { logRecordId: '' } : field === 'cc' ? { cc: '' } : { scheduledAt: '' },
+    );
+  }
+  patch(change) {
+    this.draft = { ...this.draft, ...change };
+    if (addresses(this.draft.cc).length) this.draft.tracking = false;
+    this.resetKey();
+  }
+  pickPerson(event) {
+    const { email } = event.currentTarget.dataset;
+    const same = (a) => a.toLowerCase() === email.toLowerCase();
+    const copies = addresses(this.draft.cc);
+    if (same(this.draft.recipient)) this.patch({ recipient: copies.shift() || '', cc: copies.join(', ') });
+    else if (copies.some(same)) this.patch({ cc: copies.filter((a) => !same(a)).join(', ') });
+    else if (!this.draft.recipient) this.patch({ recipient: email });
+    else this.patch({ cc: [...copies, email].join(', ') });
+  }
+  addEveryone() {
+    const all = [this.draft.recipient, ...addresses(this.draft.cc), ...this.people.map((p) => p.email)].filter(Boolean);
+    const seen = new Set();
+    const [recipient, ...copies] = all.filter((a) => !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()));
+    this.patch({ recipient, cc: copies.join(', ') });
+  }
+  toggleFile(event) {
+    const { id } = event.target.dataset;
+    const others = this.draft.files.filter((f) => f !== id);
+    this.patch({ files: event.target.checked ? [...others, id] : others });
+  }
+  async uploaded(event) {
+    const added = event.detail.files.map((f) => f.contentVersionId).filter(Boolean);
+    await this.reload();
+    this.patch({ files: [...this.draft.files, ...added] });
+  }
+  changeLogEntity(event) {
+    this.logEntity = event.target.value;
+    this.patch({ logRecordId: '' });
+  }
+  changeLogRecord(event) {
+    this.patch({ logRecordId: event.detail.recordId || '' });
+  }
+  /** The editor keeps its own text. Writing it back on each key would move the cursor. */
+  changeBody(event) {
+    if (event.target.value === this.draft.htmlBody) return;
+    this.patch({ htmlBody: event.target.value });
   }
   start(event) {
     this.draft = {
       ...empty(),
+      sender: this.data.defaultSender || '',
       recipient: this.data.recipient || '',
       templateSlug: event.currentTarget.dataset.slug || '',
     };
+    this.startBody = this.data.signature ? `<p><br></p><p><br></p>${this.data.signature}` : '';
+    this.draft.htmlBody = this.startBody;
+    this.logEntity = this.data.entity === 'Opportunity' ? 'Account' : 'Opportunity';
     this.shown = hidden();
     this.editing = true;
-    this.focusNext = this.draft.recipient ? 'input[name="sender"]' : 'input[name="recipient"]';
+    const { recipient, sender, templateSlug } = this.draft;
+    this.focusNext = !recipient
+      ? 'input[name="recipient"]'
+      : !sender
+        ? 'input[name="sender"]'
+        : templateSlug
+          ? 'select[name="templateSlug"]'
+          : 'input[name="subject"]';
     this.resetKey();
   }
   resetKey() {
@@ -181,6 +302,8 @@ export default class FairMailerActivity extends LightningElement {
     const bytes = new Uint32Array(4);
     window.crypto.getRandomValues(bytes);
     this.key = Array.from(bytes).join('-');
+    const random = window.crypto.getRandomValues(new Uint8Array(32));
+    this.eventToken = Array.from(random, (x) => x.toString(16).padStart(2, '0')).join('');
   }
   change(event) {
     const field = event.target.name;
@@ -189,10 +312,11 @@ export default class FairMailerActivity extends LightningElement {
       this.confirmed = value;
       return;
     }
-    this.draft = { ...this.draft, [field]: value };
-    if (field === 'templateSlug')
-      this.draft = { ...this.draft, subject: '', textBody: '', includeItems: false, attachPdf: false };
-    this.resetKey();
+    this.patch(
+      field === 'templateSlug'
+        ? { templateSlug: value, subject: '', htmlBody: this.startBody, tracking: false, includeItems: false, attachPdf: false }
+        : { [field]: value },
+    );
   }
   cancel() {
     this.editing = false;
@@ -225,7 +349,21 @@ export default class FairMailerActivity extends LightningElement {
     )
       return;
     const source = this.source;
-    const draft = { ...this.draft, idempotencyKey: this.key };
+    const { files, ...fields } = this.draft;
+    const draft = { ...fields, fileVersionId: files.join(','), idempotencyKey: this.key };
+    if (draft.templateSlug) draft.htmlBody = '';
+    else if (!hasWords(draft.htmlBody) || draft.htmlBody === this.startBody) {
+      this.say('Write a message first.', true);
+      return;
+    }
+    if (this.fileProblem) {
+      this.say(this.fileProblem, true);
+      return;
+    }
+    if (this.shown.log && !draft.logRecordId) {
+      this.say('Choose the record to log this email on.', true);
+      return;
+    }
     if (draft.scheduledAt) {
       const delta = Date.parse(draft.scheduledAt) - Date.now();
       if (!(delta > 0 && delta <= 72 * 3600000)) {
@@ -237,16 +375,23 @@ export default class FairMailerActivity extends LightningElement {
     this.busy = true;
     this.confirmed = false;
     try {
-      const r = await compose({ source, payload: JSON.stringify(draft) });
+      const r =
+        draft.tracking && this.allowTracking
+          ? await trackedCompose({ source, payload: JSON.stringify({ ...draft, eventToken: this.eventToken }) })
+          : await compose({ source, payload: JSON.stringify(draft) });
       if (source !== this.source) return;
       this.retry = r.retryable;
       if (r.accepted || r.deferred) {
         this.editing = false;
         this.say(
-          r.deferred
+          (r.deferred
             ? 'Email queued to send in the background.'
-            : 'FairMailer accepted the email. Refresh its status to check delivery.',
+            : 'FairMailer accepted the email. Refresh its status to check delivery.') +
+            (draft.logRecordId ? ' It is logged on the record you chose.' : '') +
+            (r.logUnavailable ? ' Tracking could not be saved. Do not send it again.' : ''),
         );
+        if (!this.data?.defaultSender && draft.sender)
+          await saveDefaultSender({ sender: draft.sender }).catch(() => {});
         await this.reload();
         if (source === this.source)
           this.openId = this.data?.history?.find((h) => r.emailId && h.EmailId__c === r.emailId)?.Id;
@@ -255,8 +400,10 @@ export default class FairMailerActivity extends LightningElement {
           'Email not sent. ' + (r.code ? 'Error: ' + r.code : 'Check the sender and your access') + '. Review before retrying.',
           true,
         );
-    } catch {
-      if (source === this.source) {
+    } catch (error) {
+      const message = error?.body?.message;
+      if (source === this.source && /Cc address/.test(message || '')) this.say(message + '.', true);
+      else if (source === this.source) {
         this.retry = true;
         this.say(
           'Result unknown. Check the delivery log first. Retry unchanged to reuse this request ID.',

@@ -3,6 +3,37 @@
  * Always executes FairMailer HTTP callouts BEFORE Salesforce DML to avoid uncommitted-work errors.
  */
 public with sharing class FairMailerTemplateController {
+    private static final List<String> SAMPLE_OBJECTS = new List<String>{ 'Contact', 'Lead', 'Order', 'Case' };
+    private static final Map<String, List<String>> SAMPLE_FIELDS = new Map<String, List<String>>{
+        'Contact' => new List<String>{
+            'Contact.FirstName', 'Contact.LastName', 'Contact.Name', 'Contact.Email',
+            'Contact.Title', 'Contact.Account.Name', 'Contact.Owner.Name'
+        },
+        'Lead' => new List<String>{
+            'Lead.FirstName', 'Lead.LastName', 'Lead.Name', 'Lead.Email',
+            'Lead.Company', 'Lead.Status', 'Lead.Title'
+        },
+        'Order' => new List<String>{
+            'Order.OrderNumber', 'Order.Status', 'Order.TotalAmount', 'Order.EffectiveDate',
+            'Order.Account.Name', 'Order.BillToContact.FirstName', 'Order.BillToContact.Email'
+        },
+        'Case' => new List<String>{
+            'Case.CaseNumber', 'Case.Subject', 'Case.Status', 'Case.Priority',
+            'Case.Contact.FirstName', 'Case.Contact.Email', 'Case.Account.Name'
+        }
+    };
+
+    private static final Map<String, List<String>> SAMPLE_NEEDS = new Map<String, List<String>>{
+        'Contact' => new List<String>{ 'Contact.FirstName' },
+        'Lead' => new List<String>{ 'Lead.FirstName' },
+        'Order' => new List<String>{
+            'Order.OrderNumber', 'Order.TotalAmount', 'Order.EffectiveDate', 'Order.Account.Name', 'Order.BillToContact.FirstName'
+        },
+        'Case' => new List<String>{
+            'Case.CaseNumber', 'Case.Subject', 'Case.Status', 'Case.Priority', 'Case.Contact.FirstName'
+        }
+    };
+
     @AuraEnabled(cacheable=false)
     public static Map<String, Object> getBootstrapData() {
         checkReadable();
@@ -10,16 +41,53 @@ public with sharing class FairMailerTemplateController {
         String vfOrigin = 'https://' + vfHost;
         String vfPageUrl = vfOrigin + '/apex/FairMailerTemplateBuilder';
         String lexOrigin = 'https://' + DomainCreator.getLightningHostname();
+        Map<String, String> org = FairMailerDesign.orgInfo();
 
         return new Map<String, Object>{
             'vfOrigin' => vfOrigin,
             'vfPageUrl' => vfPageUrl,
             'lexOrigin' => lexOrigin,
             'objects' => FairMailerSchemaService.getQueryableObjects(),
+            'orgProfile' => FairMailerSchemaService.detectOrgProfile(),
             'templates' => listTemplates(),
             'currentUserEmail' => UserInfo.getUserEmail(),
-            'userId' => UserInfo.getUserId()
+            'userId' => UserInfo.getUserId(),
+            'orgName' => org.get('orgName'),
+            'orgAddress' => org.get('orgAddress'),
+            'sampleRecord' => loadSampleRecord(),
+            'activitySummary' => FairMailerActivity.summary7d()
         };
+    }
+
+    /** The newest record that fills every field its starter email shows. A half-empty one would expose raw merge tags. */
+    private static Map<String, Object> loadSampleRecord() {
+        for (String objApi : SAMPLE_OBJECTS) {
+            try {
+                List<Map<String, Object>> recs = FairMailerSchemaService.searchRecentRecords(objApi, '');
+                if (recs == null || recs.isEmpty()) continue;
+                Set<Id> ids = new Set<Id>();
+                for (Map<String, Object> rec : recs) ids.add(Id.valueOf((String) rec.get('id')));
+                Map<Id, Map<String, Object>> resolved = FairMailerSchemaService.resolveRecordVariablesBulk(ids, SAMPLE_FIELDS.get(objApi));
+                for (Map<String, Object> rec : recs) {
+                    Map<String, Object> found = resolved.get(Id.valueOf((String) rec.get('id')));
+                    if (found == null) continue;
+                    Map<String, String> values = new Map<String, String>();
+                    for (String k : found.keySet()) {
+                        if (found.get(k) != null && String.isNotBlank(String.valueOf(found.get(k)))) values.put(k, String.valueOf(found.get(k)));
+                    }
+                    if (!values.keySet().containsAll(SAMPLE_NEEDS.get(objApi))) continue;
+                    return new Map<String, Object>{
+                        'objectApiName' => objApi,
+                        'id' => rec.get('id'),
+                        'label' => rec.get('label'),
+                        'values' => values
+                    };
+                }
+            } catch (Exception ignored) {
+                // Skip inaccessible or unqueryable object and try the next candidate.
+            }
+        }
+        return null;
     }
 
     @AuraEnabled(cacheable=false)
@@ -50,6 +118,11 @@ public with sharing class FairMailerTemplateController {
             out.add(toClientMap(rec));
         }
         return out;
+    }
+
+    @AuraEnabled(cacheable=false)
+    public static List<FairMailerSchemaService.ObjectOption> searchObjects(String searchTerm) {
+        return FairMailerSchemaService.searchQueryableObjects(searchTerm);
     }
 
     @AuraEnabled(cacheable=false)
@@ -107,9 +180,7 @@ public with sharing class FairMailerTemplateController {
         }
 
         // Execute FairMailer HTTP callout FIRST before any Salesforce DML
-        String nextSyncStatus = existing != null && String.isNotBlank(existing.Sync_Status__c)
-            ? existing.Sync_Status__c
-            : 'Local';
+        String nextSyncStatus = 'Local';
         Datetime nextSyncedAt = existing != null ? existing.Last_Synced_At__c : null;
         String nextSyncError = null;
 
@@ -276,8 +347,27 @@ public with sharing class FairMailerTemplateController {
             throw new AuraHandledException('Test email payload is required.');
         }
         Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(payloadJson);
-        String fromEmail = (String) input.get('fromEmail');
-        String toEmail = (String) input.get('toEmail');
+        String delivery = (String) input.get('delivery');
+        Boolean confirmed = input.get('confirmed') == true;
+        Boolean simulate = delivery == 'test';
+        Boolean onboarding = delivery == 'onboarding';
+
+        // Only a deliberate confirmed live/onboarding send may use the real delivery endpoint.
+        if (!simulate && ((!onboarding && delivery != 'live') || !confirmed)) {
+            return new Map<String, Object>{ 'accepted' => false, 'errorCode' => 'confirmation_required' };
+        }
+
+        String fromEmail;
+        String toEmail;
+        if (onboarding) {
+            // Strictly hardcode onboarding sender and current user's inbox; never trust client addresses.
+            fromEmail = 'onboarding@fairmailer.com';
+            toEmail = UserInfo.getUserEmail();
+        } else {
+            fromEmail = (String) input.get('fromEmail');
+            toEmail = (String) input.get('toEmail');
+        }
+
         String subject = (String) input.get('subject');
         String htmlBody = (String) input.get('html');
         String textBody = (String) input.get('text');
@@ -298,15 +388,10 @@ public with sharing class FairMailerTemplateController {
         if (String.isNotBlank(htmlBody)) message.put('html', htmlBody);
         if (String.isNotBlank(textBody)) message.put('text', textBody);
 
-        String idemKey = 'sf-test-' + String.valueOf(Datetime.now().getTime());
-        // Only a deliberate live-send action may use the real delivery endpoint.
-        Boolean simulate = input.get('delivery') == 'test';
-        if (!simulate && (input.get('delivery') != 'live' || input.get('confirmed') != true)) {
-            return new Map<String,Object>{'accepted' => false, 'errorCode' => 'confirmation_required'};
-        }
+        String idemKey = (onboarding ? 'sf-onboarding-' : 'sf-test-') + String.valueOf(Datetime.now().getTime());
         FairMailerClient.ApiResponse res = simulate
             ? FairMailerClient.request('POST', '/v1/emails/test', message,
-                new Map<String,String>{'Idempotency-Key' => idemKey}, new Set<Integer>{202})
+                new Map<String, String>{ 'Idempotency-Key' => idemKey }, new Set<Integer>{ 202 })
             : FairMailerClient.sendEmail(message, idemKey);
         if (res.ok) {
             return new Map<String, Object>{
@@ -333,7 +418,8 @@ public with sharing class FairMailerTemplateController {
                 'issue' => usageRes.statusCode == 401 ? 'invalid' :
                     usageRes.statusCode == 403 ? 'access' :
                     credentialIssue ? 'credential' : 'unavailable',
-                'statusCode' => usageRes.statusCode
+                'statusCode' => usageRes.statusCode,
+                'accessUrl' => credentialIssue ? accessUrl() : null
             };
         }
 
@@ -367,6 +453,17 @@ public with sharing class FairMailerTemplateController {
             'limit' => usageRes.body != null ? usageRes.body.get('limit') : null,
             'domains' => domains
         };
+    }
+
+    /** Setup page that assigns FairMailer Admin Full. Null once this user can already use the credential. */
+    @TestVisible
+    private static String accessUrl() {
+        Id actor = UserInfo.getUserId();
+        if ([SELECT COUNT() FROM PermissionSetAssignment WHERE AssigneeId = :actor AND
+            (PermissionSet.Name = 'FairMailer_Connect' OR PermissionSetGroup.DeveloperName = 'FairMailer_Admin_Full')] > 0) return null;
+        List<PermissionSetGroup> found = [SELECT Id FROM PermissionSetGroup WHERE DeveloperName = 'FairMailer_Admin_Full' LIMIT 1];
+        return found.isEmpty() ? null :
+            'https://' + DomainCreator.getLightningHostname() + '/lightning/setup/PermSetGroups/page?address=%2F' + found[0].Id;
     }
 
     private static void checkReadable() {

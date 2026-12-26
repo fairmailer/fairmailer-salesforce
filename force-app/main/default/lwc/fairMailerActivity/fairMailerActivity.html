@@ -8,14 +8,41 @@
         </button>
       </header>
 
-      <label class="row">
-        <span>To</span>
-        <input type="email" name="recipient" autocomplete="off" required value={draft.recipient} onchange={change} disabled={busy} />
-      </label>
+      <div class="row">
+        <label for="to">To</label>
+        <input id="to" type="email" name="recipient" autocomplete="off" required value={draft.recipient} onchange={change} disabled={busy} />
+        <template lwc:if={showCc}></template>
+        <template lwc:else>
+          <button type="button" class="link" data-field="cc" onclick={toggle} disabled={busy}>Cc</button>
+        </template>
+      </div>
+      <template lwc:if={showCc}>
+        <label class="row">
+          <span>Cc</span>
+          <input type="text" name="cc" autocomplete="off" placeholder="Up to 10 addresses" value={draft.cc} onchange={change} disabled={busy} />
+        </label>
+      </template>
+      <template lwc:if={hasPeople}>
+        <div class="people" role="group" aria-label="People on this record">
+          <template for:each={people} for:item="p">
+            <button key={p.email} type="button" class={p.look} title={p.email} data-email={p.email} aria-pressed={p.pressed} onclick={pickPerson} disabled={busy}>{p.label}</button>
+          </template>
+          <template lwc:if={canAddEveryone}>
+            <button type="button" class="link" onclick={addEveryone} disabled={busy}>Add everyone</button>
+          </template>
+        </div>
+      </template>
       <label class="row">
         <span>From</span>
         <input type="email" name="sender" placeholder="Verified sender" required value={draft.sender} onchange={change} disabled={busy} />
       </label>
+      <template lwc:if={isCase}>
+        <label class="row">
+          <span>Replies</span>
+          <input type="email" name="caseReplyTo" placeholder="Email-to-Case address, optional" value={draft.caseReplyTo} onchange={change} disabled={busy} />
+        </label>
+        <p class="hint">With your support address here, replies join this case.</p>
+      </template>
       <label class="row">
         <span>Template</span>
         <select name="templateSlug" class="strong" onchange={change} disabled={busy}>
@@ -33,35 +60,62 @@
           <span>Subject</span>
           <input type="text" name="subject" class="strong" maxlength="255" required value={draft.subject} onchange={change} disabled={busy} />
         </label>
-        <label class="message">
-          <span class="unseen">Message</span>
-          <textarea name="textBody" rows="6" placeholder="Write your message" maxlength="6000" required onchange={change} disabled={busy}></textarea>
-        </label>
-        <template lwc:if={supportsRows}>
+        <div class="message">
+          <lightning-input-rich-text label="Message" label-visible={hideLabel} placeholder="Write your message" formats={formats} value={startBody} onchange={changeBody} disabled={busy}></lightning-input-rich-text>
+        </div>
+        <template lwc:if={noSignature}>
+          <p class="hint">Add your signature in <a href="/lightning/settings/personal/EmailSettings/home" target="_blank" rel="noopener noreferrer">Salesforce email settings</a> and it appears here.</p>
+        </template>
+        <template lwc:if={showTracking}>
           <label class="check">
-            <input type="checkbox" name="includeItems" checked={draft.includeItems} onchange={change} disabled={busy} />
-            <span>Include product names, quantities and totals (1 to 50 lines)</span>
+            <input type="checkbox" name="tracking" checked={draft.tracking} onchange={change} disabled={busy} />
+            <span>
+              Track opens and up to 50 HTTPS links for 90 days
+              <small>Only with the recipient’s permission. Scanners can trigger events.</small>
+            </span>
           </label>
         </template>
+      </template>
+      <template lwc:if={supportsRows}>
         <label class="check">
-          <input type="checkbox" name="attachPdf" checked={draft.attachPdf} onchange={change} disabled={busy} />
-          <span>Attach a PDF summary of this message</span>
+          <input type="checkbox" name="includeItems" checked={draft.includeItems} onchange={change} disabled={busy} />
+          <span>Include product names, quantities and totals (1 to 50 lines)</span>
         </label>
       </template>
+      <label class="check">
+        <input type="checkbox" name="attachPdf" checked={draft.attachPdf} onchange={change} disabled={busy} />
+        <span>Attach a PDF summary of this message</span>
+      </label>
 
       <div class="extras">
-        <button type="button" class="link" data-field="fileVersionId" aria-expanded={fileExpanded} onclick={toggle} disabled={busy}>{fileLabel}</button>
+        <button type="button" class="link" data-field="files" aria-expanded={fileExpanded} onclick={toggle} disabled={busy}>{fileLabel}</button>
         <button type="button" class="link" data-field="scheduledAt" aria-expanded={laterExpanded} onclick={toggle} disabled={busy}>{laterLabel}</button>
+        <button type="button" class="link" data-field="log" aria-expanded={logExpanded} onclick={toggle} disabled={busy}>{logLabel}</button>
       </div>
-      <template lwc:if={shown.fileVersionId}>
-        <label class="field">
-          <span>Salesforce File, 500 KB for all attachments</span>
-          <select name="fileVersionId" onchange={change} disabled={busy}>
-            <template for:each={files} for:item="f">
-              <option key={f.value} value={f.value} selected={f.selected}>{f.label}</option>
-            </template>
-          </select>
-        </label>
+      <template lwc:if={shown.files}>
+        <div class="files" role="group" aria-label="Files on this record">
+          <template for:each={files} for:item="f">
+            <label key={f.id} class="check">
+              <input type="checkbox" data-id={f.id} checked={f.checked} onchange={toggleFile} disabled={busy} />
+              <span class="file"><span>{f.name}</span><small>{f.size}</small></span>
+            </label>
+          </template>
+          <lightning-file-upload label="Upload from your computer" multiple record-id={recordId} onuploadfinished={uploaded} disabled={busy}></lightning-file-upload>
+          <p class={fileNoteClass}>{fileNote}</p>
+        </div>
+      </template>
+      <template lwc:if={shown.log}>
+        <div class="log">
+          <label class="field">
+            <span>Show this email on</span>
+            <select onchange={changeLogEntity} disabled={busy}>
+              <template for:each={logOptions} for:item="o">
+                <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+              </template>
+            </select>
+          </label>
+          <lightning-record-picker label={logEntity} object-api-name={logEntity} value={draft.logRecordId} onchange={changeLogRecord}></lightning-record-picker>
+        </div>
       </template>
       <template lwc:if={shown.scheduledAt}>
         <lightning-input class="field" type="datetime" name="scheduledAt" label="Within the next 72 hours" required value={draft.scheduledAt} onchange={change} disabled={busy}></lightning-input>
@@ -69,7 +123,7 @@
 
       <label class="check consent">
         <input type="checkbox" name="confirm" checked={confirmed} onchange={change} disabled={busy} />
-        <span>I authorize sharing this message and attachments with FairMailer and sending to this recipient. Live keys deliver real mail.</span>
+        <span>I authorize sharing this message and attachments with FairMailer and sending it to the people above. Live keys deliver real mail.</span>
       </label>
       <p role="status" class={noticeClass}>{notice}</p>
       <button type="button" class="solid wide" onclick={submit} disabled={disabled}>{button}</button>
@@ -109,6 +163,12 @@
                 <lightning-formatted-date-time class="time" value={row.CreatedDate} month="short" day="numeric" hour="numeric" minute="2-digit"></lightning-formatted-date-time>
               </button>
               <template lwc:if={row.isOpen}>
+                <template lwc:if={row.kept}>
+                  <div class="kept">
+                    <p class="hint">To {row.Recipient__c}</p>
+                    <p>{row.kept}</p>
+                  </div>
+                </template>
                 <div class="actions">
                   <template lwc:if={row.EmailId__c}>
                     <a class="link" href={row.url} target="_blank" rel="noopener noreferrer">Delivery log</a>

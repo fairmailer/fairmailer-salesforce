@@ -25,10 +25,13 @@ export function BrandPage({ brand: saved, onSaved }: { brand: Brand; onSaved: (b
       return setStatus({ ok: false, text: 'Use a logo URL that starts with https://' });
     if (!/^#[0-9a-f]{6}$/i.test(brand.color))
       return setStatus({ ok: false, text: 'Use a six-digit color, like #2563eb.' });
+    const next = { ...brand, defaultSender: (brand.defaultSender || '').trim() };
+    if (next.defaultSender && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(next.defaultSender))
+      return setStatus({ ok: false, text: 'Enter a valid sender address, or leave it blank.' });
     setBusy(true);
     try {
-      await salesforceBridge.saveBrand(brand);
-      onSaved(brand);
+      await salesforceBridge.saveBrand(next);
+      onSaved(next);
       setStatus({ ok: true, text: 'Brand saved.' });
     } catch {
       setStatus({ ok: false, text: 'Could not save. Check your FairMailer Admin permissions.' });
@@ -42,10 +45,21 @@ export function BrandPage({ brand: saved, onSaved }: { brand: Brand; onSaved: (b
         <h1>Brand</h1>
       </div>
       <div className="fm-brand">
-        <form className="fm-form" onSubmit={(e) => void save(e)}>
+        <form className="fm-form" noValidate onSubmit={(e) => void save(e)}>
           <label className="fm-field">
             <span>Company</span>
             <input type="text" maxLength={80} value={brand.company} onChange={(e) => patch({ company: e.target.value })} />
+          </label>
+          <label className="fm-field">
+            <span>Default sender</span>
+            <input
+              type="email"
+              maxLength={254}
+              placeholder="noreply@example.org"
+              value={brand.defaultSender || ''}
+              onChange={(e) => patch({ defaultSender: e.target.value })}
+            />
+            <small>Fills in the From address across Studio and record pages.</small>
           </label>
           <ColorField label="Color" value={brand.color} onChange={(color) => patch({ color })} />
           <label className="fm-field">
@@ -63,6 +77,17 @@ export function BrandPage({ brand: saved, onSaved }: { brand: Brand; onSaved: (b
           <label className="fm-field">
             <span>Footer address</span>
             <input type="text" maxLength={255} value={brand.footer || ''} onChange={(e) => patch({ footer: e.target.value })} />
+          </label>
+          <label className="fm-field">
+            <span>Tax ID or EIN</span>
+            <input
+              type="text"
+              maxLength={40}
+              placeholder="12-3456789"
+              value={brand.taxId || ''}
+              onChange={(e) => patch({ taxId: e.target.value })}
+            />
+            <small>Optional. Used in donation receipts and tax statements.</small>
           </label>
           <p className="fm-note">Everyone in your org shares this brand. New automation emails use it. Existing emails stay the same.</p>
           <div className="fm-actions">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canSimulate, guidance, sampleOrder, preferences } from './onboarding';
 import { STARTER_PRESETS } from '../data/starters';
 import { compileEmailHtml } from '../compiler/compileEmail';
+import { parseInlineLine } from '../components/TokenField';
 
 describe('Studio onboarding', () => {
   it('requires verified Test and Manage metadata for simulated requests', () => {
@@ -29,6 +30,25 @@ describe('Studio onboarding', () => {
         'raw exception',
       );
     }
+    expect(guidance({ connected: false, domains: [], issue: 'access', needsManageScope: true, statusCode: 403 }))
+      .toContain('Send-only');
+  });
+  it('shows calm inviting copy on first-run credential state', () => {
+    const msg = guidance({ connected: false, domains: [], issue: 'credential' }, true);
+    expect(msg).toContain('Ready to design locally');
+    const returningMsg = guidance({ connected: false, domains: [], issue: 'credential' }, false);
+    expect(returningMsg).toContain('permission set');
+  });
+  it('parses inline bold, italic, and link formatting for canvas preview', () => {
+    const tokens = parseInlineLine('Order **#1042** is *ready* — [track here](https://example.com)');
+    expect(tokens).toEqual([
+      { kind: 'text', text: 'Order ' },
+      { kind: 'bold', text: '#1042' },
+      { kind: 'text', text: ' is ' },
+      { kind: 'italic', text: 'ready' },
+      { kind: 'text', text: ' — ' },
+      { kind: 'link', label: 'track here', url: 'https://example.com' },
+    ]);
   });
   it('does not require browser storage', () => {
     const prefs = preferences('example');

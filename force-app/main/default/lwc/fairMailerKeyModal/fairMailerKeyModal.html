@@ -1,0 +1,21 @@
+<template>
+    <lightning-modal-header label="Connect FairMailer"></lightning-modal-header>
+    <lightning-modal-body>
+        <form onsubmit={save}>
+            <label for="key">FairMailer API key</label>
+            <input id="key" type="password" autocomplete="off" aria-describedby="about"
+                placeholder="ce_test_… or ce_live_…" required disabled={saving} />
+            <p id="about">Salesforce encrypts this key. It replaces the shared key for everyone in this org, including active Flows.</p>
+            <template lwc:if={error}>
+                <p role="alert" class="error">{error}</p>
+            </template>
+            <div class="actions">
+                <button type="button" onclick={cancel} disabled={saving}>Cancel</button>
+                <button type="submit" class="solid" disabled={saving}>
+                    <template lwc:if={saving}>Checking…</template>
+                    <template lwc:else>Save and verify</template>
+                </button>
+            </div>
+        </form>
+    </lightning-modal-body>
+</template>

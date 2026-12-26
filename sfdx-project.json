@@ -1,12 +1,12 @@
 {
   "packageDirectories": [
     {
-      "versionName": "ver 0.2",
-      "versionNumber": "0.2.0.NEXT",
+      "versionName": "ver 1.6.1",
+      "versionNumber": "1.6.1.NEXT",
       "path": "force-app",
       "default": true,
       "package": "FairMailer",
-      "versionDescription": "Visual Email Template Studio and Flow Action for FairMailer"
+      "versionDescription": "Opens on a complete record from your org, suggests the next step on Home and offers a Monday summary"
     }
   ],
   "name": "fairmailer-flow",
@@ -16,6 +16,15 @@
   "packageAliases": {
     "FairMailer": "0HogK0000006MsHSAU",
     "FairMailer@0.1.0-1": "04tgK000000gJkbQAE",
-    "FairMailer@0.2.0-1": "04tgK000000gbCrQAI"
+    "FairMailer@0.2.0-1": "04tgK000000gbCrQAI",
+    "FairMailer@0.3.0-1": "04tgK000000hxuTQAQ",
+    "FairMailer@0.3.0-2": "04tgK000000hy5lQAA",
+    "FairMailer@0.3.0-3": "04tgK000000jH4jQAE",
+    "FairMailer@1.3.0-1": "04tgK000000jH9ZQAU",
+    "FairMailer@1.4.0-1": "04tgK000000jibBQAQ",
+    "FairMailer@1.5.0-1": "04tgK000000jiePQAQ",
+    "FairMailer@1.5.0-2": "04tgK000000jjFVQAY",
+    "FairMailer@1.6.0-3": "04tgK000000lIcjQAE",
+    "FairMailer@1.6.1-2": "04tgK000000lIntQAE"
   }
 }

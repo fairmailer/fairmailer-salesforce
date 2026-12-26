@@ -1,0 +1,1 @@
+FairMailerTracking.initialize();

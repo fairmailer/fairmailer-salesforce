@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomNotificationType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customNotifTypeName>FairMailer_Alert</customNotifTypeName>
+    <description>Emails that failed, bounce spikes and finished background sends.</description>
+    <desktop>true</desktop>
+    <masterLabel>FairMailer</masterLabel>
+    <mobile>true</mobile>
+</CustomNotificationType>

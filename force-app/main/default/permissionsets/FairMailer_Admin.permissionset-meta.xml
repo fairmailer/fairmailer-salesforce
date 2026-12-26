@@ -7,7 +7,27 @@
         <application>FairMailer</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <classAccesses>
+        <apexClass>FairMailerAlerts</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>FairMailerAudience</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>FairMailerHealth</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>FairMailerImport</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses><apexClass>FairMailerHome</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerMarketing</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerCredential</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>FairMailerActivity</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerFlow</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>FairMailerDesign</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses>
         <apexClass>FairMailerBuilderPageController</apexClass>
@@ -29,10 +49,97 @@
         <apexClass>FairMailerTemplateController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses><apexClass>FairMailerSequence</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerBulkSend</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>FairMailerStatusSync</apexClass><enabled>true</enabled></classAccesses>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Activity__c.Recipient__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Activity__c.Subject__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Activity__c.Body__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Audience__c.Object__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Audience__c.Settings__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Brand__c.Alert_Users__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Brand__c.Report_Users__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Brand__c.Store_Content__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Brand__c.Last_Alert__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>FairMailer_Brand__c.Last_Bounce_Alert__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.ExtraClicks__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.LinkMap__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.ClickHash__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.FirstClick__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.FirstOpen__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.TrackingHash__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.FairMailer_Job_Clicked__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.FairMailer_Job_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.FairMailer_Acknowledgment_Date__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.FairMailer_Acknowledgment_Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Opportunity.FairMailer_Acknowledgment_Date__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Opportunity.FairMailer_Acknowledgment_Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.FairMailer_Statement_Consent__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.FairMailer_Statement_Email__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Opportunity.FairMailer_Approved_Gift__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Contact.FairMailer_Operational_Consent__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Lead.FairMailer_Opt_In_Email__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Contact.FairMailer_Opt_In_Email__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Person__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Source__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.AddressHash__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.EventKey__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Token__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Variant__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.State__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Reason__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Run__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Plan__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Due__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Sequence__c.Sent__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Lead.HasOptedOutOfEmail</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Contact.HasOptedOutOfEmail</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.RecordId__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.EmailId__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Template__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.ErrorCode__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.RetryInfo__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.EventKey__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.Scheduled__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Company__c</field><readable>true</readable></fieldPermissions>
@@ -40,6 +147,9 @@
     <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Logo__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Footer__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Default_Sender__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Pending_Automation__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>FairMailer_Brand__c.Tax_Id__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>FairMailer_Template__c.Design_JSON__c</field>
@@ -85,6 +195,16 @@
         <field>FairMailer_Template__c.Variables_JSON__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <objectPermissions>
+        <allowCreate>true</allowCreate>
+        <allowDelete>true</allowDelete>
+        <allowEdit>true</allowEdit>
+        <allowRead>true</allowRead>
+        <modifyAllRecords>false</modifyAllRecords>
+        <object>FairMailer_Audience__c</object>
+        <viewAllRecords>false</viewAllRecords>
+    </objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>FairMailer_Sequence__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>FairMailer_Activity__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>FairMailer_Brand__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions>
@@ -109,6 +229,7 @@
         <apexPage>FairMailerTemplateBuilder</apexPage>
         <enabled>true</enabled>
     </pageAccesses>
+    <tabSettings><tab>FairMailer_Home</tab><visibility>Visible</visibility></tabSettings>
     <tabSettings>
         <tab>FairMailer_Templates</tab>
         <visibility>Visible</visibility>

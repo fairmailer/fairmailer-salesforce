@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { salesforceBridge } from '../bridge/salesforceBridge';
 import { guidance, preferences } from '../state/onboarding';
 import type { ConnectionInfo } from '../types/template';
 import { ConnectionChecks } from './Welcome';
@@ -33,6 +34,9 @@ export function SetupGuideModal({
   onTry,
 }: Props) {
   const prefs = preferences(user);
+  const native = salesforceBridge.isSalesforce;
+  const [opening, setOpening] = useState(false);
+  const [manual, setManual] = useState(false);
   const [step, setStep] = useState(c?.connected ? 3 : prefs.read('step') === '2' ? 2 : 1);
   const ready = c?.connected && !c.needsManageScope;
   const next = (n: number) => {
@@ -46,6 +50,20 @@ export function SetupGuideModal({
     setStep(3);
     void onRefreshConnection();
   };
+  /** Salesforce asks for the key in its own dialog, so the key never passes through this page. */
+  const openKeyDialog = async () => {
+    next(2);
+    if (!native) return;
+    setOpening(true);
+    try {
+      if (await salesforceBridge.openKeyDialog()) verify();
+    } catch {
+      setManual(true);
+    } finally {
+      setOpening(false);
+    }
+  };
+  const askForKey = step === 1 || (step === 2 && native);
   const title =
     step === 1
       ? 'Create an API key'
@@ -86,25 +104,45 @@ export function SetupGuideModal({
               </button>
             )
           )}
+          {native && step === 3 && (ready || c?.issue === 'invalid' || c?.issue === 'access' || c?.needsManageScope) && (
+            <button type="button" className="fm-btn" disabled={checking || opening} onClick={() => void openKeyDialog()}>
+              Replace key
+            </button>
+          )}
           <button
             type="button"
             className="fm-btn fm-primary"
-            disabled={checking}
-            onClick={step === 1 ? () => next(2) : done ? onTry : verify}
+            disabled={checking || opening}
+            onClick={askForKey ? () => void openKeyDialog() : done ? onTry : verify}
           >
-            {step === 1
-              ? 'I have a key'
+            {opening
+              ? 'Waiting for Salesforce…'
               : checking
                 ? 'Checking…'
-                : step === 2
-                  ? 'Verify connection'
-                  : ready
-                    ? 'Try a sample email'
-                    : 'Try again'}
+                : askForKey
+                  ? native
+                    ? 'Paste API key'
+                    : 'I have a key'
+                  : step === 2
+                    ? 'Verify connection'
+                    : ready
+                      ? 'Try a sample email'
+                      : 'Try again'}
           </button>
         </>
       }
     >
+      {!checking && !ready && c?.accessUrl && (
+        <div className="fm-access">
+          <p>
+            <b>First, give yourself access.</b> Select <b>Manage Assignments</b>, then <b>Add Assignment</b>, and
+            choose your name. This lets you use the saved key.
+          </p>
+          <div className="fm-actions">
+            <OutLink href={c.accessUrl}>Assign FairMailer Admin Full</OutLink>
+          </div>
+        </div>
+      )}
       {step === 1 && (
         <>
           <p>Open FairMailer, check these settings, then create the key and copy it.</p>
@@ -132,40 +170,63 @@ export function SetupGuideModal({
               Create an account
             </a>
           </div>
-          <p className="fm-note">Never paste your key into this guide, a Flow or a message.</p>
+          <p className="fm-note">Paste your key only in the Salesforce credential dialog.</p>
         </>
       )}
       {step === 2 && (
         <>
-          <ol className="fm-how">
-            <li>
-              In Setup, open <b>Named Credentials</b>, then <b>External Credentials</b>, then <b>FairMailer</b>.
-            </li>
-            <li>
-              Under <b>Principals</b>, edit <b>FairMailer</b>.
-            </li>
-            <li>Add an authentication parameter with this exact name, paste your key as its value, and save.</li>
-          </ol>
-          <div className="fm-copies">
-            <div>
-              <div>
-                <span>Parameter name</span>
-                <code>ApiKey</code>
+          {native && (
+            <>
+              <p>
+                Paste your key in the Salesforce dialog, then select <b>Save and verify</b>.
+              </p>
+              {manual && (
+                <p role="alert" className="is-warning">
+                  The dialog could not open. Use the manual steps instead.
+                </p>
+              )}
+            </>
+          )}
+          <details open={manual || !native}>
+            <summary>Set it up manually in Salesforce</summary>
+            <div className="fm-details">
+              <ol className="fm-how">
+                <li>
+                  In Setup, open <b>Named Credentials</b>, then <b>External Credentials</b>, then <b>FairMailer</b>.
+                </li>
+                <li>
+                  Under <b>Principals</b>, edit <b>FairMailer</b>.
+                </li>
+                <li>Add an authentication parameter with this exact name, paste your key as its value, and save.</li>
+              </ol>
+              <div className="fm-copies">
+                <div>
+                  <div>
+                    <span>Parameter name</span>
+                    <code>ApiKey</code>
+                  </div>
+                  <CopyButton value="ApiKey" />
+                </div>
               </div>
-              <CopyButton value="ApiKey" />
+              <p>Everyone who uses this credential shares the key.</p>
+              {c?.issue === 'credential' && (
+                <p>
+                  Ask your admin to confirm you have the <b>FairMailer Admin Full</b> permission set group, or{' '}
+                  <b>FairMailer Connect</b>.
+                </p>
+              )}
+              <div className="fm-actions">
+                {lexOrigin && (
+                  <OutLink href={lexOrigin + '/lightning/setup/NamedCredential/home'}>Open Salesforce Setup</OutLink>
+                )}
+                {native && (
+                  <button type="button" className="fm-btn is-outline" disabled={checking || opening} onClick={verify}>
+                    Verify saved key
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-          <p>Everyone who uses this credential shares the key.</p>
-          {c?.issue === 'credential' && (
-            <p>
-              Ask your admin to confirm you have <b>FairMailer Connect</b> or equivalent principal access.
-            </p>
-          )}
-          {lexOrigin && (
-            <div className="fm-actions">
-              <OutLink href={lexOrigin + '/lightning/setup/NamedCredential/home'}>Open Salesforce Setup</OutLink>
-            </div>
-          )}
+          </details>
         </>
       )}
       {step === 3 && (
@@ -191,10 +252,11 @@ export function SetupGuideModal({
               </button>
             </div>
           )}
-          {!checking && c?.issue === 'credential' && (
+          {!checking && c?.issue === 'credential' && !c.accessUrl && (
             <>
               <p>
-                An admin can assign <b>FairMailer Connect</b> to approved users. In older installations, enable{' '}
+                An admin can assign the <b>FairMailer Admin Full</b> permission set group, or{' '}
+                <b>FairMailer Connect</b> to people who only send. In older installations, enable{' '}
                 <b>FairMailer – FairMailer</b> under External Credential Principal Access in the right permission
                 set.
               </p>

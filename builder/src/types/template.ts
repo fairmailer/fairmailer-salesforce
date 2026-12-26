@@ -234,15 +234,139 @@ export interface ConnectionInfo {
   domainsChecked?: boolean;
   statusCode?: number;
   issue?: 'invalid' | 'access' | 'credential' | 'unavailable';
+  /** Setup page that gives this user access to the saved key. Present only while they lack it. */
+  accessUrl?: string | null;
+}
+
+export interface SampleRecordPayload {
+  objectApiName: string;
+  id: string;
+  label: string;
+  values: Record<string, string>;
+}
+
+export interface ActivitySummary {
+  total7d: number;
+  issues7d: number;
+  queued7d: number;
+  delivered7d: number;
+}
+
+export interface OrgProfile {
+  primary: 'nonprofit_npsp' | 'nonprofit_cloud' | 'staffing_ats' | 'b2b';
+  hasNpsp: boolean;
+  hasAgentforceNonprofit: boolean;
+  hasStaffingAts: boolean;
+  tags: string[];
+}
+
+export interface BulkPreviewRow {
+  statement?:string;
+  id: string;
+  label: string;
+  email: string;
+}
+
+export interface BulkPreviewResult {
+  review: string;
+  objectApiName: string;
+  emailFieldPath: string;
+  optOutField?: string | null;
+  scanned: number;
+  eligible: number;
+  skippedBlank: number;
+  /** More than 2,000 records. The run is split and sent in the background. */
+  background?: boolean;
+  sample: BulkPreviewRow[];
+}
+
+export interface CampaignOption {
+  id: string;
+  name: string;
+  status: string;
+  members: number;
+}
+
+export interface BulkDispatchResult {
+  runName: string;
+  totalSubmitted: number;
+  accepted: number;
+  deferred: number;
+  failed: number;
+  skipped: number;
+  jobId?: string;
+}
+
+export interface BulkRunStatus {
+  state: string;
+  done: number;
+  total: number;
+  errors: number;
+}
+
+export interface SavedAudience {
+  id: string;
+  name: string;
+  object: string;
+  settings: string;
+  mine: boolean;
+}
+
+export interface TrackingSetup {
+  ready: boolean;
+  canSetUp: boolean;
+  sites: { id: string; label: string; chosen: boolean }[];
+}
+export interface HealthInfo {
+  alerts: { me: boolean; others: string[] };
+  weekly: { me: boolean; others: string[] };
+  keepContent: boolean;
+  sync: SyncScheduleInfo;
+  week: ActivitySummary;
+  reasons: { code: string; count: number }[];
+  tracking: TrackingSetup;
+}
+export type HealthSetting = 'alerts' | 'weekly' | 'keepContent';
+
+export interface SalesforceTemplateOption {
+  id: string;
+  name: string;
+  subject?: string;
+  kind: string;
+}
+export interface TemplateSource {
+  name: string;
+  subject?: string;
+  html?: string;
+  text?: string;
+  object?: string;
+}
+
+export interface StatusSyncResult {
+  checked: number;
+  updated: number;
+  delivered: number;
+  bounced: number;
+}
+
+export interface SyncScheduleInfo {
+  scheduled: boolean;
+  nextFireTime?: string | null;
 }
 
 export interface BootstrapPayload {
+  home?: boolean;
   lexOrigin?: string;
   objects: SObjectOption[];
+  orgProfile?: OrgProfile | null;
   templates: TemplateRecord[];
   userId?: string;
   currentUserEmail: string;
   isStandalone: boolean;
+  orgName?: string;
+  orgAddress?: string;
+  sampleRecord?: SampleRecordPayload | null;
+  activitySummary?: ActivitySummary;
 }
 
 export interface SaveTemplateInput {
@@ -260,7 +384,8 @@ export interface SaveTemplateInput {
 }
 
 export interface SendTestEmailInput {
-  delivery: 'test' | 'live';
+  tracking?: boolean;
+  delivery: 'test' | 'live' | 'onboarding';
   confirmed: boolean;
   fromEmail: string;
   toEmail: string;
@@ -272,6 +397,7 @@ export interface SendTestEmailInput {
 }
 
 export interface SendTestEmailResult {
+  logUnavailable?: boolean;
   accepted: boolean;
   emailId?: string;
   errorCode?: string;

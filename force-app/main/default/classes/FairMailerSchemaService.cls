@@ -1,6 +1,8 @@
 /**
  * Exposes accessible Salesforce SObjects and merge fields for the Email Template Studio,
- * and safely resolves {{Object.Field}} / {{Object.Parent.Field}} tokens from a Record Id.
+ * detects org vertical profile (NPSP, Agentforce Nonprofit, Staffing ATS, B2B),
+ * and safely resolves {{Object.Field}} / up to 3-level {{Object.Parent.GrandParent.Field}}
+ * tokens in single or bulk mode using schema-validated SOQL.
  */
 public with sharing class FairMailerSchemaService {
     private static final List<String> FEATURED_OBJECTS = new List<String>{
@@ -11,8 +13,29 @@ public with sharing class FairMailerSchemaService {
         'Case',
         'Order',
         'Contract',
+        'Quote',
+        'Event',
+        'ServiceAppointment',
+        'GiftTransaction',
+        'GiftCommitment',
+        'GiftDesignation',
         'User',
         'Task'
+    };
+
+    // High-priority managed/vertical custom objects surfaced ahead of alphabetical tail.
+    private static final List<String> PRIORITY_CUSTOM_PREFIXES = new List<String>{
+        'npe01__',
+        'npe03__',
+        'npsp__',
+        'tr1__',
+        'placement__',
+        'job_order__',
+        'candidate__',
+        'invoice__',
+        'appointment__',
+        'compliance_',
+        'timesheet__'
     };
 
     private static final List<String> PARENT_PREFERRED_FIELDS = new List<String>{
@@ -20,13 +43,30 @@ public with sharing class FairMailerSchemaService {
         'FirstName',
         'LastName',
         'Email',
+        'PersonEmail',
         'Title'
     };
 
-    public class ObjectOption {
+    private static final Integer MAX_INITIAL_CUSTOM_OBJECTS = 250;
+    private static final Integer MAX_SEARCH_RESULTS = 100;
+    private static final Integer MAX_TRAVERSAL_DEPTH = 3;
+
+    public class ObjectOption implements Comparable {
         @AuraEnabled public String apiName;
         @AuraEnabled public String label;
         @AuraEnabled public Boolean isCustom;
+        public Integer priority = 100;
+
+        public Integer compareTo(Object otherObj) {
+            ObjectOption other = (ObjectOption) otherObj;
+            if (this.priority != other.priority) {
+                return this.priority < other.priority ? -1 : 1;
+            }
+            String a = this.label != null ? this.label.toLowerCase() : '';
+            String b = other.label != null ? other.label.toLowerCase() : '';
+            if (a != b) return a.compareTo(b);
+            return (this.apiName != null ? this.apiName : '').compareTo(other.apiName != null ? other.apiName : '');
+        }
     }
 
     public class MergeFieldOption {
@@ -37,8 +77,64 @@ public with sharing class FairMailerSchemaService {
         @AuraEnabled public String groupName;
     }
 
-    public static List<ObjectOption> getQueryableObjects() {
+    private static Integer customPriority(String apiName) {
+        String lower = apiName != null ? apiName.toLowerCase() : '';
+        for (Integer i = 0; i < PRIORITY_CUSTOM_PREFIXES.size(); i++) {
+            if (lower.startsWith(PRIORITY_CUSTOM_PREFIXES[i])) {
+                return i;
+            }
+        }
+        return 100;
+    }
+
+    /**
+     * Detects whether this Salesforce org runs NPSP, Agentforce Nonprofit (Nonprofit Cloud),
+     * a Staffing ATS (Bullhorn TR1__, TargetRecruit, Placement__c/Job_Order__c), or standard B2B.
+     */
+    public static Map<String, Object> detectOrgProfile() {
         Map<String, Schema.SObjectType> globalMap = Schema.getGlobalDescribe();
+        Boolean hasNpsp = globalMap.containsKey('npe01__opppayment__c')
+            || globalMap.containsKey('npe03__recurring_donation__c')
+            || globalMap.containsKey('npsp__allocation__c');
+        Boolean hasAgentforceNonprofit = globalMap.containsKey('gifttransaction')
+            || globalMap.containsKey('giftcommitment');
+        Boolean hasStaffingAts = globalMap.containsKey('tr1__job__c')
+            || globalMap.containsKey('tr1__closing_report__c')
+            || globalMap.containsKey('tr1__application_v2__c')
+            || globalMap.containsKey('placement__c')
+            || globalMap.containsKey('job_order__c');
+
+        String primary = 'b2b';
+        if (hasNpsp) primary = 'nonprofit_npsp';
+        else if (hasAgentforceNonprofit) primary = 'nonprofit_cloud';
+        else if (hasStaffingAts) primary = 'staffing_ats';
+
+        List<String> tags = new List<String>();
+        if (hasNpsp) tags.add('NPSP');
+        if (hasAgentforceNonprofit) tags.add('Agentforce Nonprofit');
+        if (hasStaffingAts) tags.add('Staffing ATS');
+        if (tags.isEmpty()) tags.add('Sales & Service Cloud');
+
+        return new Map<String, Object>{
+            'primary' => primary,
+            'hasNpsp' => hasNpsp,
+            'hasAgentforceNonprofit' => hasAgentforceNonprofit,
+            'hasStaffingAts' => hasStaffingAts,
+            'tags' => tags
+        };
+    }
+
+    public static List<ObjectOption> getQueryableObjects() {
+        return searchQueryableObjects('');
+    }
+
+    /**
+     * Returns accessible, queryable standard and custom SObjects.
+     * Supports live search across orgs with hundreds of custom objects (no blind 60-object cutoff).
+     */
+    public static List<ObjectOption> searchQueryableObjects(String searchTerm) {
+        Map<String, Schema.SObjectType> globalMap = Schema.getGlobalDescribe();
+        String q = String.isNotBlank(searchTerm) ? searchTerm.trim().toLowerCase() : '';
         List<ObjectOption> featured = new List<ObjectOption>();
         Set<String> seen = new Set<String>();
 
@@ -46,32 +142,54 @@ public with sharing class FairMailerSchemaService {
             Schema.SObjectType t = globalMap.get(name);
             if (t == null) continue;
             Schema.DescribeSObjectResult d = t.getDescribe();
-            if (d.isAccessible() && d.isQueryable()) {
-                ObjectOption opt = new ObjectOption();
-                opt.apiName = d.getName();
-                opt.label = d.getLabel();
-                opt.isCustom = d.isCustom();
-                featured.add(opt);
-                seen.add(d.getName());
+            if (!d.isAccessible() || !d.isQueryable()) continue;
+            String api = d.getName();
+            String lbl = d.getLabel();
+            seen.add(api);
+            if (String.isNotBlank(q) && !api.toLowerCase().contains(q) && !lbl.toLowerCase().contains(q)) {
+                continue;
             }
+            ObjectOption opt = new ObjectOption();
+            opt.apiName = api;
+            opt.label = lbl;
+            opt.isCustom = d.isCustom();
+            featured.add(opt);
         }
 
         List<ObjectOption> customObjs = new List<ObjectOption>();
         for (String key : globalMap.keySet()) {
             Schema.DescribeSObjectResult d = globalMap.get(key).getDescribe();
             String api = d.getName();
-            if (seen.contains(api) || api == 'FairMailer_Template__c') continue;
+            if (seen.contains(api) || api == 'FairMailer_Template__c' || api == 'FairMailer_Activity__c'
+                || api == 'FairMailer_Brand__c' || api == 'FairMailer_Sequence__c'
+                || api == 'FairMailer_Audience__c' || api == 'FairMailer_EventSeed__c') {
+                continue;
+            }
             if (!d.isCustom() || !d.isAccessible() || !d.isQueryable() || d.isCustomSetting()) continue;
-            if (api.endsWith('__mdt') || api.endsWith('__e') || api.endsWith('__x')) continue;
+            if (api.endsWith('__mdt') || api.endsWith('__e') || api.endsWith('__x')
+                || api.endsWith('__History') || api.endsWith('__Share') || api.endsWith('__Feed')) {
+                continue;
+            }
+            String lbl = d.getLabel();
+            if (String.isNotBlank(q) && !api.toLowerCase().contains(q) && !lbl.toLowerCase().contains(q)) {
+                continue;
+            }
             ObjectOption opt = new ObjectOption();
             opt.apiName = api;
-            opt.label = d.getLabel();
+            opt.label = lbl;
             opt.isCustom = true;
+            opt.priority = customPriority(api);
             customObjs.add(opt);
-            if (customObjs.size() >= 60) break;
         }
 
-        featured.addAll(customObjs);
+        customObjs.sort();
+        Integer limitCount = String.isNotBlank(q) ? MAX_SEARCH_RESULTS : MAX_INITIAL_CUSTOM_OBJECTS;
+        Integer added = 0;
+        for (ObjectOption opt : customObjs) {
+            if (added >= limitCount) break;
+            featured.add(opt);
+            added += 1;
+        }
         return featured;
     }
 
@@ -92,6 +210,7 @@ public with sharing class FairMailerSchemaService {
         fieldNames.sort();
 
         Integer relatedAdded = 0;
+        Integer grandParentAdded = 0;
         for (String fKey : fieldNames) {
             Schema.DescribeFieldResult fd = fieldMap.get(fKey).getDescribe();
             if (!fd.isAccessible()) continue;
@@ -100,7 +219,7 @@ public with sharing class FairMailerSchemaService {
                 continue;
             }
             if (dt == Schema.DisplayType.REFERENCE) {
-                if (relatedAdded >= 30) continue;
+                if (relatedAdded >= 40) continue;
                 String relName = fd.getRelationshipName();
                 List<Schema.SObjectType> refs = fd.getReferenceTo();
                 if (String.isBlank(relName) || refs == null || refs.size() != 1) continue;
@@ -120,7 +239,39 @@ public with sharing class FairMailerSchemaService {
                         'group' => 'Related'
                     });
                     relatedAdded += 1;
-                    if (relatedAdded >= 30) break;
+                    if (relatedAdded >= 40) break;
+                }
+
+                // Expose 2-level parent Contact/Email lookups (e.g. npe01__Opportunity__r.npsp__Primary_Contact__r.Email)
+                if (grandParentAdded < 12) {
+                    List<String> parentKeys = new List<String>(parentFields.keySet());
+                    parentKeys.sort();
+                    for (String pk : parentKeys) {
+                        if (grandParentAdded >= 12) break;
+                        Schema.DescribeFieldResult pRef = parentFields.get(pk).getDescribe();
+                        if (!pRef.isAccessible() || pRef.getType() != Schema.DisplayType.REFERENCE) continue;
+                        String gpRel = pRef.getRelationshipName();
+                        List<Schema.SObjectType> gpRefs = pRef.getReferenceTo();
+                        if (String.isBlank(gpRel) || gpRefs == null || gpRefs.size() != 1) continue;
+                        String gpObj = gpRefs[0].getDescribe().getName();
+                        if (gpObj != 'Contact' && gpObj != 'Account' && gpObj != 'Lead') continue;
+                        Map<String, Schema.SObjectField> gpFields = gpRefs[0].getDescribe().fields.getMap();
+                        for (String gpf : new List<String>{ 'email', 'personemail', 'firstname', 'name' }) {
+                            if (!gpFields.containsKey(gpf)) continue;
+                            Schema.DescribeFieldResult gpfd = gpFields.get(gpf).getDescribe();
+                            if (!gpfd.isAccessible()) continue;
+                            String deepPath = relName + '.' + gpRel + '.' + gpfd.getName();
+                            results.add(new Map<String, Object>{
+                                'apiName' => deepPath,
+                                'label' => fd.getLabel().removeEnd(' ID') + ' > ' + pRef.getLabel().removeEnd(' ID') + ' > ' + gpfd.getLabel(),
+                                'type' => String.valueOf(gpfd.getType()),
+                                'mergeToken' => '{{' + canonicalObj + '.' + deepPath + '}}',
+                                'group' => 'Related'
+                            });
+                            grandParentAdded += 1;
+                            if (grandParentAdded >= 12) break;
+                        }
+                    }
                 }
                 continue;
             }
@@ -138,111 +289,296 @@ public with sharing class FairMailerSchemaService {
     }
 
     /**
-     * Safely resolves template variable tokens (e.g. "Contact.FirstName", "Contact.Account.Name",
-     * or shorthand "FirstName") from a Salesforce record using schema-validated SOQL.
+     * Validates a 1-to-3 level relationship field path on objDesc and returns its canonical SOQL path,
+     * or null if any segment is missing, polymorphic, or inaccessible.
      */
-    public static Map<String, Object> resolveRecordVariables(Id recordId, List<String> variableNames) {
-        Map<String, Object> resolved = new Map<String, Object>();
-        if (recordId == null || variableNames == null || variableNames.isEmpty()) {
-            return resolved;
-        }
+    public static String validateFieldPath(Schema.DescribeSObjectResult objDesc, String relativePath) {
+        if (objDesc == null || String.isBlank(relativePath)) return null;
+        List<String> segments = relativePath.trim().split('\\.');
+        if (segments.isEmpty() || segments.size() > MAX_TRAVERSAL_DEPTH) return null;
 
-        Schema.SObjectType objType = recordId.getSObjectType();
-        Schema.DescribeSObjectResult objDesc = objType.getDescribe();
-        if (!objDesc.isAccessible() || !objDesc.isQueryable()) {
-            return resolved;
-        }
+        Schema.DescribeSObjectResult currentDesc = objDesc;
+        List<String> canonicalParts = new List<String>();
 
-        String canonicalObj = objDesc.getName();
-        Map<String, Schema.SObjectField> fieldMap = objDesc.fields.getMap();
-        Map<String, String> relNameToFieldKey = new Map<String, String>();
-        for (String fk : fieldMap.keySet()) {
-            Schema.DescribeFieldResult fd = fieldMap.get(fk).getDescribe();
-            if (fd.isAccessible() && String.isNotBlank(fd.getRelationshipName())) {
-                relNameToFieldKey.put(fd.getRelationshipName().toLowerCase(), fk);
+        for (Integer i = 0; i < segments.size(); i++) {
+            String segKey = segments[i].trim().toLowerCase();
+            if (String.isBlank(segKey)) return null;
+            Map<String, Schema.SObjectField> fields = currentDesc.fields.getMap();
+
+            if (i == segments.size() - 1) {
+                if (!fields.containsKey(segKey)) return null;
+                Schema.DescribeFieldResult fd = fields.get(segKey).getDescribe();
+                if (!fd.isAccessible()) return null;
+                canonicalParts.add(fd.getName());
+                return String.join(canonicalParts, '.');
             }
-        }
 
-        // Map original variable token -> validated SOQL path
-        Map<String, String> tokenToSoqlPath = new Map<String, String>();
-        Set<String> soqlFields = new Set<String>{ 'Id' };
-
-        for (String rawVar : variableNames) {
-            if (String.isBlank(rawVar)) continue;
-            String trimmed = rawVar.trim();
-            String relativePath = trimmed;
-            if (trimmed.startsWithIgnoreCase(canonicalObj + '.')) {
-                relativePath = trimmed.substring(canonicalObj.length() + 1);
-            }
-            List<String> segments = relativePath.split('\\.');
-            if (segments.size() == 1) {
-                String fKey = segments[0].toLowerCase();
-                if (fieldMap.containsKey(fKey)) {
-                    Schema.DescribeFieldResult fd = fieldMap.get(fKey).getDescribe();
-                    if (fd.isAccessible()) {
-                        String validPath = fd.getName();
-                        tokenToSoqlPath.put(trimmed, validPath);
-                        soqlFields.add(validPath);
-                    }
-                }
-            } else if (segments.size() == 2) {
-                String relKey = segments[0].toLowerCase();
-                String parentFieldKey = segments[1].toLowerCase();
-                if (relNameToFieldKey.containsKey(relKey)) {
-                    Schema.DescribeFieldResult refFd = fieldMap.get(relNameToFieldKey.get(relKey)).getDescribe();
-                    List<Schema.SObjectType> refs = refFd.getReferenceTo();
-                    if (refs != null && refs.size() == 1) {
-                        Schema.DescribeSObjectResult parentDesc = refs[0].getDescribe();
-                        if (parentDesc.isAccessible()) {
-                            Map<String, Schema.SObjectField> parentFields = parentDesc.fields.getMap();
-                            if (parentFields.containsKey(parentFieldKey)) {
-                                Schema.DescribeFieldResult pfd = parentFields.get(parentFieldKey).getDescribe();
-                                if (pfd.isAccessible()) {
-                                    String validPath = refFd.getRelationshipName() + '.' + pfd.getName();
-                                    tokenToSoqlPath.put(trimmed, validPath);
-                                    soqlFields.add(validPath);
-                                }
-                            }
-                        }
-                    }
+            // Find relationship field matching relationshipName
+            Schema.DescribeFieldResult matchedRef = null;
+            for (String fk : fields.keySet()) {
+                Schema.DescribeFieldResult fd = fields.get(fk).getDescribe();
+                if (fd.isAccessible() && String.isNotBlank(fd.getRelationshipName())
+                    && fd.getRelationshipName().toLowerCase() == segKey) {
+                    matchedRef = fd;
+                    break;
                 }
             }
+            if (matchedRef == null) return null;
+            List<Schema.SObjectType> refs = matchedRef.getReferenceTo();
+            if (refs == null || refs.size() != 1) return null;
+            Schema.DescribeSObjectResult nextDesc = refs[0].getDescribe();
+            if (!nextDesc.isAccessible()) return null;
+            canonicalParts.add(matchedRef.getRelationshipName());
+            currentDesc = nextDesc;
         }
-
-        if (tokenToSoqlPath.isEmpty()) {
-            return resolved;
-        }
-
-        List<String> selectList = new List<String>(soqlFields);
-        String soql = 'SELECT ' + String.join(selectList, ', ') +
-            ' FROM ' + canonicalObj +
-            ' WHERE Id = :recordId LIMIT 1';
-
-        List<SObject> rows = Database.query(soql);
-        if (rows.isEmpty()) {
-            return resolved;
-        }
-        SObject rec = rows[0];
-
-        for (String token : tokenToSoqlPath.keySet()) {
-            String path = tokenToSoqlPath.get(token);
-            Object val = readFieldPath(rec, path);
-            if (val != null) {
-                resolved.put(token, String.valueOf(val));
-            }
-        }
-        return resolved;
+        return null;
     }
 
-    private static Object readFieldPath(SObject rec, String path) {
+    /**
+     * Safely resolves template variable tokens (up to 3 levels deep, e.g.
+     * "npe01__OppPayment__c.npe01__Opportunity__r.npsp__Primary_Contact__r.Email")
+     * from a single Salesforce record using schema-validated SOQL.
+     */
+    public static Map<String, Object> resolveRecordVariables(Id recordId, List<String> variableNames) {
+        if (recordId == null || variableNames == null || variableNames.isEmpty()) {
+            return new Map<String, Object>();
+        }
+        Map<Id, Map<String, Object>> resolvedById = resolveRecordVariablesBulk(
+            new Set<Id>{ recordId },
+            variableNames
+        );
+        return resolvedById.containsKey(recordId) ? resolvedById.get(recordId) : new Map<String, Object>();
+    }
+
+    /**
+     * Bulkified variable resolver: runs ONE SOQL query per SObjectType across all recordIds
+     * instead of N queries in a loop. Supports 1-to-3 level parent relationship paths.
+     */
+    public static Map<Id, Map<String, Object>> resolveRecordVariablesBulk(
+        Set<Id> recordIds,
+        List<String> variableNames
+    ) {
+        Map<Id, Map<String, Object>> out = new Map<Id, Map<String, Object>>();
+        if (recordIds == null || recordIds.isEmpty() || variableNames == null || variableNames.isEmpty()) {
+            return out;
+        }
+
+        Map<Schema.SObjectType, Set<Id>> idsByType = new Map<Schema.SObjectType, Set<Id>>();
+        for (Id recId : recordIds) {
+            if (recId == null) continue;
+            Schema.SObjectType sType = recId.getSObjectType();
+            if (!idsByType.containsKey(sType)) idsByType.put(sType, new Set<Id>());
+            idsByType.get(sType).add(recId);
+        }
+
+        for (Schema.SObjectType objType : idsByType.keySet()) {
+            Schema.DescribeSObjectResult objDesc = objType.getDescribe();
+            if (!objDesc.isAccessible() || !objDesc.isQueryable()) continue;
+
+            String canonicalObj = objDesc.getName();
+            Map<String, String> tokenToSoqlPath = new Map<String, String>();
+            Map<String, Schema.DisplayType> tokenToType = new Map<String, Schema.DisplayType>();
+            Set<String> soqlFields = new Set<String>{ 'Id' };
+
+            for (String rawVar : variableNames) {
+                if (String.isBlank(rawVar)) continue;
+                String trimmed = rawVar.trim();
+                String relativePath = trimmed;
+                if (trimmed.startsWithIgnoreCase(canonicalObj + '.')) {
+                    relativePath = trimmed.substring(canonicalObj.length() + 1);
+                }
+                String validPath = validateFieldPath(objDesc, relativePath);
+                if (String.isNotBlank(validPath)) {
+                    tokenToSoqlPath.put(trimmed, validPath);
+                    Schema.DescribeFieldResult leafDesc = resolveFieldDescribe(objDesc, validPath);
+                    if (leafDesc != null) {
+                        tokenToType.put(trimmed, leafDesc.getType());
+                    }
+                    soqlFields.add(validPath);
+                }
+            }
+
+            if (tokenToSoqlPath.isEmpty()) continue;
+
+            Set<Id> batchIds = idsByType.get(objType);
+            List<String> selectList = new List<String>(soqlFields);
+            String soql = 'SELECT ' + String.join(selectList, ', ') +
+                ' FROM ' + canonicalObj +
+                ' WHERE Id IN :batchIds';
+
+            for (SObject rec : Database.query(soql)) {
+                Map<String, Object> resolved = new Map<String, Object>();
+                for (String token : tokenToSoqlPath.keySet()) {
+                    Object val = readFieldPath(rec, tokenToSoqlPath.get(token));
+                    if (val != null) {
+                        resolved.put(token, formatFieldValue(val, tokenToType.get(token)));
+                    }
+                }
+                out.put(rec.Id, resolved);
+            }
+        }
+        return out;
+    }
+
+    public static Schema.DescribeFieldResult resolveFieldDescribe(
+        Schema.DescribeSObjectResult rootDesc,
+        String relativePath
+    ) {
+        if (rootDesc == null || String.isBlank(relativePath)) return null;
+        List<String> segments = relativePath.trim().split('\\.');
+        if (segments.isEmpty() || segments.size() > 3) return null;
+        Schema.DescribeSObjectResult currentDesc = rootDesc;
+        for (Integer i = 0; i < segments.size(); i++) {
+            String segKey = segments[i].trim().toLowerCase();
+            Map<String, Schema.SObjectField> fields = currentDesc.fields.getMap();
+            if (i == segments.size() - 1) {
+                if (!fields.containsKey(segKey)) return null;
+                Schema.DescribeFieldResult leaf = fields.get(segKey).getDescribe();
+                return leaf.isAccessible() ? leaf : null;
+            }
+            Schema.DescribeFieldResult matchedRef = null;
+            for (String fk : fields.keySet()) {
+                Schema.DescribeFieldResult fd = fields.get(fk).getDescribe();
+                if (fd.isAccessible() && String.isNotBlank(fd.getRelationshipName())
+                    && fd.getRelationshipName().toLowerCase() == segKey) {
+                    matchedRef = fd;
+                    break;
+                }
+            }
+            if (matchedRef == null) return null;
+            List<Schema.SObjectType> refs = matchedRef.getReferenceTo();
+            if (refs == null || refs.size() != 1) return null;
+            Schema.DescribeSObjectResult nextDesc = refs[0].getDescribe();
+            if (!nextDesc.isAccessible()) return null;
+            currentDesc = nextDesc;
+        }
+        return null;
+    }
+
+    @TestVisible
+    public static String formatFieldValue(Object val, Schema.DisplayType dt) {
+        if (val == null) return '';
+        if (dt == Schema.DisplayType.CURRENCY && val instanceof Decimal) {
+            Decimal d = ((Decimal) val).setScale(2, RoundingMode.HALF_UP);
+            return d.format();
+        }
+        if (dt == Schema.DisplayType.DATE && val instanceof Date) {
+            Date dtVal = (Date) val;
+            return Datetime.newInstanceGmt(dtVal.year(), dtVal.month(), dtVal.day()).formatGmt('yyyy-MM-dd');
+        }
+        if (dt == Schema.DisplayType.DATETIME && val instanceof Datetime) {
+            Datetime dtm = (Datetime) val;
+            String full = dtm.formatGmt('yyyy-MM-dd HH:mm:ss');
+            return full.endsWith(' 00:00:00') ? full.substring(0, 10) : dtm.format('yyyy-MM-dd HH:mm');
+        }
+        return String.valueOf(val);
+    }
+
+    /**
+     * Finds the matching email opt-out boolean field path (1 to 3 levels deep)
+     * corresponding to the target email path so Custom Object bulk sends respect
+     * Contact/Lead/PersonAccount HasOptedOutOfEmail automatically.
+     */
+    public static String resolveOptOutPath(Schema.DescribeSObjectResult rootDesc, String emailFieldPath) {
+        if (rootDesc == null) return null;
+        List<String> candidates = new List<String>();
+        if (String.isNotBlank(emailFieldPath) && emailFieldPath.contains('.')) {
+            Integer lastDot = emailFieldPath.lastIndexOf('.');
+            String prefix = emailFieldPath.substring(0, lastDot + 1);
+            String leaf = emailFieldPath.substring(lastDot + 1).toLowerCase();
+            if (leaf == 'personemail') {
+                candidates.add(prefix + 'PersonHasOptedOutOfEmail');
+            }
+            candidates.add(prefix + 'HasOptedOutOfEmail');
+        } else {
+            if (String.isNotBlank(emailFieldPath) && emailFieldPath.trim().toLowerCase() == 'personemail') {
+                candidates.add('PersonHasOptedOutOfEmail');
+            }
+            candidates.add('HasOptedOutOfEmail');
+        }
+        for (String cand : candidates) {
+            String valid = validateFieldPath(rootDesc, cand);
+            if (String.isNotBlank(valid)) {
+                Schema.DescribeFieldResult fd = resolveFieldDescribe(rootDesc, valid);
+                if (fd != null && fd.isFilterable() && fd.getType() == Schema.DisplayType.BOOLEAN) {
+                    return valid;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static Object readFieldPath(SObject rec, String path) {
         if (rec == null || String.isBlank(path)) return null;
         if (!path.contains('.')) {
             return rec.get(path);
         }
         List<String> parts = path.split('\\.');
-        SObject parent = rec.getSObject(parts[0]);
-        if (parent == null) return null;
-        return parent.get(parts[1]);
+        SObject current = rec;
+        for (Integer i = 0; i < parts.size() - 1; i++) {
+            if (current == null) return null;
+            current = current.getSObject(parts[i]);
+        }
+        return current == null ? null : current.get(parts[parts.size() - 1]);
+    }
+
+    /**
+     * Finds the best accessible email field path on any SObject (used to prefill recipients
+     * on custom objects, NPSP payments, Agentforce Nonprofit GiftTransactions, and ATS objects).
+     */
+    public static String guessRecipientFieldPath(String objectApiName) {
+        if (String.isBlank(objectApiName)) return null;
+        Map<String, String> known = new Map<String, String>{
+            'Contact' => 'Email',
+            'Lead' => 'Email',
+            'Quote' => 'Email',
+            'Contract' => 'CustomerSigned.Email',
+            'Case' => 'Contact.Email',
+            'Order' => 'BillToContact.Email',
+            'GiftTransaction' => 'Donor.PersonEmail',
+            'npe01__OppPayment__c' => 'npe01__Opportunity__r.npsp__Primary_Contact__r.Email',
+            'npe03__Recurring_Donation__c' => 'npe03__Contact__r.Email'
+        };
+        Schema.SObjectType sType = Schema.getGlobalDescribe().get(objectApiName);
+        if (sType == null) return null;
+        Schema.DescribeSObjectResult descObj = sType.getDescribe();
+        if (!descObj.isAccessible() || !descObj.isQueryable()) return null;
+
+        String canonical = descObj.getName();
+        if (known.containsKey(canonical)) {
+            String validated = validateFieldPath(descObj, known.get(canonical));
+            if (String.isNotBlank(validated)) return validated;
+        }
+        // Check direct Email fields on the object (e.g. Email__c, Billing_Email__c, PersonEmail)
+        Map<String, Schema.SObjectField> fields = descObj.fields.getMap();
+        for (String preferred : new List<String>{ 'email', 'personemail', 'email__c', 'billing_email__c', 'candidate_email__c', 'donor_email__c' }) {
+            if (fields.containsKey(preferred)) {
+                Schema.DescribeFieldResult fd = fields.get(preferred).getDescribe();
+                if (fd.isAccessible() && fd.getType() == Schema.DisplayType.EMAIL) return fd.getName();
+            }
+        }
+        for (String fk : fields.keySet()) {
+            Schema.DescribeFieldResult fd = fields.get(fk).getDescribe();
+            if (fd.isAccessible() && fd.getType() == Schema.DisplayType.EMAIL) return fd.getName();
+        }
+        // Check 1-level parent Contact/Lead/Account email (e.g. Candidate__r.Email, Contact__r.Email, Donor.PersonEmail).
+        // Never pick internal audit/ownership User lookups (Owner, CreatedBy, LastModifiedBy) as external recipients.
+        Set<String> ignoredRefs = new Set<String>{ 'owner', 'createdby', 'lastmodifiedby', 'recordtype' };
+        for (String fk : fields.keySet()) {
+            Schema.DescribeFieldResult fd = fields.get(fk).getDescribe();
+            if (!fd.isAccessible() || fd.getType() != Schema.DisplayType.REFERENCE) continue;
+            String rel = fd.getRelationshipName();
+            if (String.isBlank(rel) || ignoredRefs.contains(rel.toLowerCase())) continue;
+            List<Schema.SObjectType> targets = fd.getReferenceTo();
+            if (targets == null || targets.size() != 1) continue;
+            String targetName = targets[0].getDescribe().getName();
+            if (targetName == 'User' || targetName == 'Group') continue;
+            for (String suffix : new List<String>{ 'Email', 'PersonEmail' }) {
+                String candidate = validateFieldPath(descObj, rel + '.' + suffix);
+                if (String.isNotBlank(candidate)) return candidate;
+            }
+        }
+        return null;
     }
 
     /**
@@ -282,7 +618,7 @@ public with sharing class FairMailerSchemaService {
         }
 
         String subtitleField = null;
-        for (String candidate : new List<String>{ 'email', 'subject', 'status' }) {
+        for (String candidate : new List<String>{ 'email', 'personemail', 'subject', 'status', 'status__c' }) {
             if (fieldMap.containsKey(candidate)) {
                 Schema.DescribeFieldResult sfd = fieldMap.get(candidate).getDescribe();
                 if (sfd.isAccessible() && sfd.getName() != nameField) {

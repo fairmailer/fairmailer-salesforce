@@ -9,12 +9,15 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 /** An empty slot names what is missing, so the sentence still reads. */
 const or = (s: string, missing: string) => s || missing;
 /** IsClosed = true reads as "becomes closed". */
-const isFlag = (r: Recipe) => r.value === 'true' && /^Is[A-Z]/.test(r.field);
+const isFlag = (r: Recipe) => r.value === 'true';
+const lead = (r: Recipe) => (r.cadence ? '60, 30 and 7 days' : days(r.days));
 const flag = (r: Recipe) => humanize(r.field).replace(/^is /, '');
 
 export function describeTrigger(r: Recipe): string {
   const object = humanize(r.object);
-  if (r.timing === 'scheduled') return `${days(r.days)} before ${humanize(r.dateField)}`;
+  if (r.timing === 'scheduled') return `${lead(r)} before ${humanize(r.dateField)}`;
+  if (r.timing === 'match')
+    return `New or updated ${object}, ${isFlag(r) ? flag(r) : r.value.toLowerCase()}`;
   if (r.timing === 'update')
     return `${object.charAt(0).toUpperCase()}${object.slice(1)} becomes ${isFlag(r) ? flag(r) : r.value.toLowerCase()}`;
   return `New ${object}`;
@@ -28,7 +31,7 @@ export function sentence(r: Recipe): SentencePart[] {
   const start: SentencePart[] =
     r.timing === 'scheduled'
       ? [
-          { text: days(r.days), slot: 'days' },
+          r.cadence ? { text: lead(r) } : { text: lead(r), slot: 'days' },
           { text: ` before ${article(object)}` },
           objectPart,
           { text: ' reaches its ' },
@@ -39,6 +42,15 @@ export function sentence(r: Recipe): SentencePart[] {
           valuePart,
           { text: ', ' },
         ]
+      : r.timing === 'match'
+        ? [
+            { text: `When ${article(object)}` },
+            objectPart,
+            { text: isFlag(r) ? ' is created or updated as ' : ' is created or updated with ' },
+            { text: isFlag(r) ? flag(r) : or(humanize(r.field), 'field'), slot: 'field' },
+            ...(isFlag(r) ? [] : [{ text: ' ' }, valuePart]),
+            { text: ', ' },
+          ]
       : r.timing === 'update'
         ? isFlag(r)
           ? [

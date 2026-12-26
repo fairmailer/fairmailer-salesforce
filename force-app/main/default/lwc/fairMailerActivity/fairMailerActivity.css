@@ -208,7 +208,8 @@ li {
   gap: 12px;
   border-bottom: 1px solid #e6edf4;
 }
-.row > span {
+.row > span,
+.row > label {
   flex: 0 0 64px;
   color: #4a5b78;
 }
@@ -239,25 +240,10 @@ li {
 .row .strong {
   font-weight: 600;
 }
-.message textarea {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
+.message {
   margin-top: 12px;
-  padding: 4px 0;
-  border: 0;
-  border-bottom: 1px solid #e6edf4;
-  background: transparent;
-  line-height: 1.6;
-  outline: 0;
-  resize: vertical;
 }
-.message textarea:focus {
-  border-color: #0077c8;
-  box-shadow: 0 1px 0 #0077c8;
-}
-input::placeholder,
-textarea::placeholder {
+input::placeholder {
   color: #5b6b85;
   opacity: 1;
 }
@@ -309,4 +295,63 @@ textarea::placeholder {
   border-color: #0077c8;
   outline: 2px solid #0077c8;
   outline-offset: -1px;
+}
+.check small {
+  display: block;
+  color: #4a5b78;
+  font-size: 13px;
+}
+.check .file {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.files lightning-file-upload {
+  display: block;
+  margin-top: 14px;
+}
+.hint.is-bad {
+  color: #a63a0b;
+}
+.log {
+  display: grid;
+  gap: 12px;
+}
+
+/* People on the record */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e6edf4;
+}
+.person {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #c9d6e3;
+  border-radius: 18px;
+  background: #fff;
+}
+.person:hover {
+  border-color: #7788a1;
+}
+.person.is-on {
+  border-color: #0077c8;
+  background: #eaf4fc;
+  font-weight: 600;
+}
+.kept {
+  margin: 0 0 12px 24px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #f6f9fc;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.kept .hint {
+  margin: 0 0 8px;
 }

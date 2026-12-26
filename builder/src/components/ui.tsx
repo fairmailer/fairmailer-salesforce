@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, MoreHorizontal, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, MoreHorizontal, X } from 'lucide-react';
 import { applySampleValues, extractVariables } from '../compiler/compileEmail';
 import { exampleValues } from '../data/fieldLabels';
 import type { SyncStatus } from '../types/template';
@@ -37,7 +37,8 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-export function Menu({ label, items, up }: { label: string; items: MenuItem[]; up?: boolean }) {
+/** Shows three dots, or `text` when the menu needs a visible name. */
+export function Menu({ label, items, up, text }: { label: string; items: MenuItem[]; up?: boolean; text?: string }) {
   const { open, setOpen, wrap } = usePopover();
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -54,13 +55,20 @@ export function Menu({ label, items, up }: { label: string; items: MenuItem[]; u
     <div className="fm-menu" ref={wrap}>
       <button
         type="button"
-        className="fm-btn fm-icon"
+        className={`fm-btn ${text ? '' : 'fm-icon'}`}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <MoreHorizontal size={18} />
+        {text ? (
+          <>
+            {text}
+            <ChevronDown size={16} />
+          </>
+        ) : (
+          <MoreHorizontal size={18} />
+        )}
       </button>
       {open && (
         <div className={`fm-menu-list ${up ? 'is-up' : ''}`} role="menu" ref={list} onKeyDown={move}>

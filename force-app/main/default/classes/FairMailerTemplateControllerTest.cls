@@ -61,6 +61,11 @@ private class FairMailerTemplateControllerTest {
                 res.setBody('{"id":"em_test_99","status":"queued"}');
                 return res;
             }
+            if (endpoint.endsWith('/v1/emails') && method == 'POST') {
+                res.setStatusCode(202);
+                res.setBody('{"id":"em_live_101","status":"queued"}');
+                return res;
+            }
             res.setStatusCode(404);
             res.setBody('{"error":{"code":"not_found","message":"unknown"}}');
             return res;
@@ -72,17 +77,41 @@ private class FairMailerTemplateControllerTest {
         FairMailerBuilderPageController pageCtrl = new FairMailerBuilderPageController();
         System.assert(pageCtrl.getLexOrigin().startsWith('https://'));
 
-        Map<String, Object> boot = FairMailerTemplateController.getBootstrapData();
-        System.assert(((String) boot.get('vfOrigin')).startsWith('https://'));
-        System.assert(((String) boot.get('vfPageUrl')).contains('/apex/FairMailerTemplateBuilder'));
-        System.assert(((String) boot.get('lexOrigin')).startsWith('https://'));
-        System.assertNotEquals(null, boot.get('objects'));
+        Map<String, Object> bootEmpty = FairMailerTemplateController.getBootstrapData();
+        System.assert(((String) bootEmpty.get('vfOrigin')).startsWith('https://'));
+        System.assert(((String) bootEmpty.get('vfPageUrl')).contains('/apex/FairMailerTemplateBuilder'));
+        System.assert(((String) bootEmpty.get('lexOrigin')).startsWith('https://'));
+        System.assertNotEquals(null, bootEmpty.get('objects'));
+        System.assertEquals(UserInfo.getOrganizationName(), bootEmpty.get('orgName'));
+        System.assertNotEquals(null, bootEmpty.get('orgAddress'));
+        System.assertEquals(null, bootEmpty.get('sampleRecord'));
+        System.assertNotEquals(null, bootEmpty.get('activitySummary'));
         System.assert(!FairMailerTemplateController.getObjectFields('Contact').isEmpty());
+
+        // Lead fallback when no Contact exists.
+        Lead lead = new Lead(FirstName = 'Ada', LastName = 'Lovelace', Company = 'Analytical Engines', Email = 'ada@example.org');
+        insert lead;
+        Map<String, Object> bootLead = FairMailerTemplateController.getBootstrapData();
+        Map<String, Object> leadSample = (Map<String, Object>) bootLead.get('sampleRecord');
+        System.assertNotEquals(null, leadSample);
+        System.assertEquals('Lead', leadSample.get('objectApiName'));
+        System.assertEquals(String.valueOf(lead.Id), leadSample.get('id'));
+        Map<String, String> leadVals = (Map<String, String>) leadSample.get('values');
+        System.assertEquals('Analytical Engines', leadVals.get('Lead.Company'));
 
         Account acct = new Account(Name = 'Studio Test Co');
         insert acct;
         Contact con = new Contact(FirstName = 'Linus', LastName = 'Torvalds', Email = 'linus@example.org', AccountId = acct.Id);
         insert con;
+
+        Map<String, Object> boot = FairMailerTemplateController.getBootstrapData();
+        Map<String, Object> sample = (Map<String, Object>) boot.get('sampleRecord');
+        System.assertNotEquals(null, sample);
+        System.assertEquals('Contact', sample.get('objectApiName'));
+        System.assertEquals(String.valueOf(con.Id), sample.get('id'));
+        Map<String, String> sampleVals = (Map<String, String>) sample.get('values');
+        System.assertEquals('Linus', sampleVals.get('Contact.FirstName'));
+        System.assertEquals('Studio Test Co', sampleVals.get('Contact.Account.Name'));
 
         List<Map<String, Object>> recs = FairMailerTemplateController.searchRecentRecords('Contact', 'Linus');
         System.assert(!recs.isEmpty());
@@ -171,6 +200,38 @@ private class FairMailerTemplateControllerTest {
     }
 
     @IsTest
+    static void samplesOnlyCompleteRecords() {
+        insert new Case(Subject = 'No contact yet', Status = 'New');
+        System.assertEquals(null, FairMailerTemplateController.getBootstrapData().get('sampleRecord'));
+
+        // The newer lead has no first name, so the complete one is used.
+        Lead good = new Lead(FirstName = 'Ada', LastName = 'Lovelace', Company = 'Engines', Email = 'ada@example.org');
+        insert good;
+        Lead partial = new Lead(LastName = 'Unknown', Company = 'Engines', Email = 'info@example.org');
+        insert partial;
+        Test.setCreatedDate(good.Id, System.now().addDays(-1));
+        Map<String, Object> sample = (Map<String, Object>) FairMailerTemplateController.getBootstrapData().get('sampleRecord');
+        System.assertEquals(String.valueOf(good.Id), sample.get('id'));
+    }
+
+    @IsTest
+    static void linksToAccessUntilAssigned() {
+        Profile p = [SELECT Id FROM Profile WHERE Name IN ('System Administrator', 'Standard User') ORDER BY Name DESC LIMIT 1];
+        User fresh = new User(LastName = 'NoAccess', Alias = 'fmnone', Email = 'none@example.org', ProfileId = p.Id,
+            Username = 'fmnone' + System.now().getTime() + UserInfo.getOrganizationId() + '@example.org',
+            TimeZoneSidKey = 'America/New_York', LocaleSidKey = 'en_US', LanguageLocaleKey = 'en_US', EmailEncodingKey = 'UTF-8');
+        insert fresh;
+        PermissionSetGroup full = [SELECT Id FROM PermissionSetGroup WHERE DeveloperName = 'FairMailer_Admin_Full' LIMIT 1];
+        System.runAs(fresh) {
+            System.assert(FairMailerTemplateController.accessUrl().endsWith('%2F' + full.Id));
+        }
+        insert new PermissionSetAssignment(AssigneeId = fresh.Id, PermissionSetId = [SELECT Id FROM PermissionSet WHERE Name = 'FairMailer_Connect' LIMIT 1].Id);
+        System.runAs(fresh) {
+            System.assertEquals(null, FairMailerTemplateController.accessUrl());
+        }
+    }
+
+    @IsTest
     static void checksConnectionAndSendsTestEmail() {
         MockRouter mock = new MockRouter();
         Test.setMock(HttpCalloutMock.class, mock);
@@ -256,10 +317,41 @@ private class FairMailerTemplateControllerTest {
         Map<String,Object> result = FairMailerTemplateController.sendTestEmail(
             '{"fromEmail":"a@example.org","toEmail":"b@example.org","delivery":"live"}');
         System.assertEquals('confirmation_required', result.get('errorCode'));
+        Map<String,Object> unconfirmedOnboarding = FairMailerTemplateController.sendTestEmail(
+            '{"delivery":"onboarding","subject":"Preview"}');
+        System.assertEquals('confirmation_required', unconfirmedOnboarding.get('errorCode'));
         System.assertEquals(0, mock.seen.size());
         mock.usageStatus = 401;
         System.assertEquals('invalid', FairMailerTemplateController.checkConnection().get('issue'));
         mock.usageStatus = 503;
         System.assertEquals('unavailable', FairMailerTemplateController.checkConnection().get('issue'));
+    }
+
+    @IsTest
+    static void onboardingDeliveryHardcodesSenderAndCurrentUserInbox() {
+        MockRouter mock = new MockRouter();
+        Test.setMock(HttpCalloutMock.class, mock);
+
+        Test.startTest();
+        Map<String, Object> res = FairMailerTemplateController.sendTestEmail(
+            JSON.serialize(new Map<String, Object>{
+                'delivery' => 'onboarding',
+                'confirmed' => true,
+                'fromEmail' => 'spoof@evil.example',
+                'toEmail' => 'victim@evil.example',
+                'subject' => 'Onboarding Preview',
+                'html' => '<p>Hello</p>',
+                'text' => 'Hello'
+            })
+        );
+        Test.stopTest();
+
+        System.assertEquals(true, res.get('accepted'));
+        System.assertEquals('em_live_101', res.get('emailId'));
+        System.assertEquals(1, mock.seen.size());
+        System.assert(mock.seen[0].getEndpoint().endsWith('/v1/emails'));
+        Map<String, Object> sent = (Map<String, Object>) JSON.deserializeUntyped(mock.seen[0].getBody());
+        System.assertEquals('onboarding@fairmailer.com', sent.get('from'));
+        System.assertEquals(UserInfo.getUserEmail(), sent.get('to'));
     }
 }

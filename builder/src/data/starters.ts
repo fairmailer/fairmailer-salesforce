@@ -91,7 +91,7 @@ export function createBlock(type: BlockType, brandColor = DEFAULT_THEME.brandCol
             id: nextBlockId('col_h'),
             type: 'heading',
             level: 3,
-            text: 'Fast delivery',
+            text: 'Get set up',
             align: 'left',
             color: '#0f172a',
             padding: { top: 4, right: 4, bottom: 4, left: 4 },
@@ -99,7 +99,7 @@ export function createBlock(type: BlockType, brandColor = DEFAULT_THEME.brandCol
           {
             id: nextBlockId('col_t'),
             type: 'text',
-            text: 'Highlight a key benefit or secondary record detail in the left column.',
+            text: 'Sign in, check your details and invite the people you work with.',
             align: 'left',
             fontSize: 13,
             lineHeight: 1.55,
@@ -112,7 +112,7 @@ export function createBlock(type: BlockType, brandColor = DEFAULT_THEME.brandCol
             id: nextBlockId('col_h'),
             type: 'heading',
             level: 3,
-            text: '24/7 support',
+            text: 'Ask us anything',
             align: 'left',
             color: '#0f172a',
             padding: { top: 4, right: 4, bottom: 4, left: 4 },
@@ -120,7 +120,7 @@ export function createBlock(type: BlockType, brandColor = DEFAULT_THEME.brandCol
           {
             id: nextBlockId('col_t'),
             type: 'text',
-            text: 'Stacks cleanly on mobile screens automatically for Gmail and Apple Mail.',
+            text: 'Reply to this email and our team will help you with the next step.',
             align: 'left',
             fontSize: 13,
             lineHeight: 1.55,
@@ -213,6 +213,210 @@ export interface StarterPreset {
   accentColor: string;
   document: () => EmailDocument;
 }
+
+/** Pictures are public so every inbox can load them. Source: scripts/email-art.cpp. */
+const ART = 'https://fairmailer.com/email/';
+
+interface Picture {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  subject: string;
+  preheader: string;
+  color: string;
+  art: string;
+  alt: string;
+  heading: string;
+  text: string;
+  details?: [string, string][];
+  button?: [string, string];
+  sign?: string;
+}
+
+function stories(block: Extract<EmailBlock, { type: 'columns' }>) {
+  const fill = (blocks: ColumnChildBlock[], title: string, body: string) =>
+    blocks.map((b) => (b.type === 'heading' ? { ...b, text: title } : b.type === 'text' ? { ...b, text: body } : b));
+  return {
+    ...block,
+    padding: { top: 8, right: 32, bottom: 28, left: 32 },
+    leftBlocks: fill(block.leftBlocks, 'What’s new', 'See what our team has been working on this month.'),
+    rightBlocks: fill(block.rightBlocks, 'Say hello', 'Have a question or an idea? We are always glad to hear from you.'),
+  };
+}
+
+function pictured(p: Picture): StarterPreset {
+  return {
+    id: p.id,
+    name: p.name,
+    slug: p.id,
+    category: p.category,
+    description: p.description,
+    targetObject: 'Contact',
+    subject: p.subject,
+    preheader: p.preheader,
+    accentColor: p.color,
+    document: () => {
+      const make = <T extends BlockType>(type: T) => createBlock(type, p.color) as Extract<EmailBlock, { type: T }>;
+      const text = (value: string, top: number, bottom: number) => ({
+        ...make('text'),
+        text: value,
+        align: 'center' as const,
+        fontSize: 16,
+        lineHeight: 1.65,
+        padding: { top, right: 48, bottom, left: 48 },
+      });
+      return {
+        version: 1,
+        theme: { ...DEFAULT_THEME, brandColor: p.color },
+        blocks: [
+          {
+            ...make('header'),
+            badgeText: '',
+            align: 'center',
+            backgroundColor: '#ffffff',
+            padding: { top: 22, right: 32, bottom: 20, left: 32 },
+          },
+          {
+            ...make('image'),
+            src: ART + p.art + '.jpg',
+            alt: p.alt,
+            width: 600,
+            borderRadius: 0,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+          },
+          {
+            ...make('heading'),
+            text: p.heading,
+            align: 'center',
+            padding: { top: 36, right: 40, bottom: 8, left: 40 },
+          },
+          text(p.text, 4, p.details || p.button ? 16 : 20),
+          ...(p.details
+            ? [
+                {
+                  ...make('keyValue'),
+                  title: '',
+                  rows: p.details.map(([label, value]) => ({ id: nextBlockId('r'), label, value })),
+                },
+              ]
+            : []),
+          ...(p.button
+            ? [
+                {
+                  ...make('button'),
+                  label: p.button[0],
+                  url: p.button[1],
+                  align: 'center' as const,
+                  borderRadius: 24,
+                  padding: { top: 8, right: 32, bottom: 24, left: 32 },
+                },
+              ]
+            : []),
+          ...(p.id === 'monthly-newsletter' ? [make('divider'), stories(make('columns'))] : []),
+          ...(p.sign ? [text(p.sign, 0, 36)] : []),
+          {
+            ...make('footer'),
+            note: 'You received this email because you are in touch with us.',
+            linkLabel: 'Contact us',
+          },
+        ],
+      };
+    },
+  };
+}
+
+const PICTURED: StarterPreset[] = [
+  pictured({
+    id: 'merry-christmas',
+    name: 'Merry Christmas',
+    category: 'Seasonal',
+    description: 'A warm Christmas card for customers, donors or partners.',
+    subject: 'Merry Christmas, {{Contact.FirstName}}',
+    preheader: 'Warm wishes from all of us.',
+    color: '#9f1d2b',
+    art: 'christmas',
+    alt: 'Merry Christmas',
+    heading: 'Warm wishes, {{Contact.FirstName}}',
+    text: 'Thank you for being part of our year. We hope the days ahead bring you rest, good company and plenty of joy.',
+    sign: 'With gratitude,\n**From all of us**',
+  }),
+  pictured({
+    id: 'happy-new-year',
+    name: 'Happy New Year',
+    category: 'Seasonal',
+    description: 'A New Year card that works every year.',
+    subject: 'Happy New Year, {{Contact.FirstName}}!',
+    preheader: 'Here’s to a bright year ahead.',
+    color: '#1d3a7d',
+    art: 'new-year',
+    alt: 'Happy New Year',
+    heading: 'Here’s to a bright year, {{Contact.FirstName}}',
+    text: 'Thank you for the year we shared. We wish you health, happiness and good things to look forward to in the months ahead.',
+    sign: 'See you in the new year,\n**From all of us**',
+  }),
+  pictured({
+    id: 'warm-welcome',
+    name: 'Warm Welcome',
+    category: 'Lifecycle',
+    description: 'A friendly first email with one clear next step.',
+    subject: 'Hello {{Contact.FirstName}}, welcome!',
+    preheader: 'We’re glad you’re here.',
+    color: '#c2412d',
+    art: 'welcome',
+    alt: 'Hello',
+    heading: 'We’re glad you’re here, {{Contact.FirstName}}',
+    text: 'Thank you for joining us. Take a look around, and get in touch if there is anything we can help with.',
+    button: ['Get started', 'https://example.com'],
+  }),
+  pictured({
+    id: 'monthly-newsletter',
+    name: 'Monthly Newsletter',
+    category: 'Marketing',
+    description: 'A monthly hello that is ready to send, or to fill with your own stories.',
+    subject: 'This month’s news, {{Contact.FirstName}}',
+    preheader: 'What is new, and how to reach us.',
+    color: '#2f6459',
+    art: 'newsletter',
+    alt: 'A newspaper beside a cup of coffee',
+    heading: 'Good reads for {{Contact.FirstName}}',
+    text: 'Thank you for reading along with us. Our latest stories, updates and dates are all in one place, ready when you have a quiet moment.',
+    button: ['Read the latest', 'https://example.com'],
+  }),
+  pictured({
+    id: 'event-invitation',
+    name: 'Event Invitation',
+    category: 'Events',
+    description: 'An evening invitation with date, time and place.',
+    subject: '{{Contact.FirstName}}, you’re invited',
+    preheader: 'Save your seat for an evening with us.',
+    color: '#6d3a7c',
+    art: 'event',
+    alt: 'You’re invited',
+    heading: 'Join us for the evening, {{Contact.FirstName}}',
+    text: 'Good food, good music and people you will enjoy meeting. We would love to see you there.',
+    details: [
+      ['Date', '{{event_date}}'],
+      ['Time', '{{event_time}}'],
+      ['Place', '{{event_place}}'],
+    ],
+    button: ['Save my seat', 'https://example.com/rsvp'],
+  }),
+  pictured({
+    id: 'happy-birthday',
+    name: 'Happy Birthday',
+    category: 'Lifecycle',
+    description: 'A birthday card, ready for a yearly automation.',
+    subject: 'Happy birthday, {{Contact.FirstName}}!',
+    preheader: 'Make a wish.',
+    color: '#c23a59',
+    art: 'birthday',
+    alt: 'A birthday cake with candles and balloons',
+    heading: 'Happy birthday, {{Contact.FirstName}}!',
+    text: 'Today is all about you. We hope it is filled with cake, laughter and the people you love most.',
+    sign: 'Best wishes,\n**From all of us**',
+  }),
+];
 
 export const STARTER_PRESETS: StarterPreset[] = [
   {
@@ -349,6 +553,7 @@ export const STARTER_PRESETS: StarterPreset[] = [
       ],
     }),
   },
+  ...PICTURED,
   {
     id: 'case-status-update',
     name: 'Case Status Update',
@@ -439,6 +644,203 @@ export const STARTER_PRESETS: StarterPreset[] = [
           color: '#64748b',
         },
         createBlock('footer', '#0f172a'),
+      ],
+    }),
+  },
+  {
+    id: 'npsp-donation-receipt',
+    name: 'Nonprofit Donation Tax Receipt (IRC 170)',
+    slug: 'npsp-donation-receipt',
+    category: 'Nonprofit',
+    description: '501(c)(3) instant gift acknowledgment with IRC Section 170 tax-deductibility notice for NPSP.',
+    targetObject: 'Opportunity',
+    subject: 'Thank you for your tax-deductible gift of ${{Opportunity.Amount}}',
+    preheader: 'Official 501(c)(3) donation acknowledgment for your tax records.',
+    accentColor: '#047857',
+    document: () => ({
+      version: 1,
+      theme: { ...DEFAULT_THEME, brandColor: '#047857' },
+      blocks: [
+        {
+          ...(createBlock('header', '#047857') as Extract<EmailBlock, { type: 'header' }>),
+          brandName: 'Hope Community Foundation',
+          badgeText: '501(c)(3) Tax Receipt',
+        },
+        {
+          ...(createBlock('heading', '#047857') as Extract<EmailBlock, { type: 'heading' }>),
+          text: 'Thank you for your generous gift!',
+        },
+        {
+          ...(createBlock('text', '#047857') as Extract<EmailBlock, { type: 'text' }>),
+          text: 'Your support directly powers our mission. Please retain this email as your official written acknowledgment under IRS IRC Section 170.',
+        },
+        {
+          ...(createBlock('keyValue', '#047857') as Extract<EmailBlock, { type: 'keyValue' }>),
+          title: 'Gift Summary',
+          rows: [
+            { id: nextBlockId('r'), label: 'Donor / Household', value: '{{Opportunity.Account.Name}}' },
+            { id: nextBlockId('r'), label: 'Gift Date', value: '{{Opportunity.CloseDate}}' },
+            { id: nextBlockId('r'), label: 'Gift Reference', value: '{{Opportunity.Name}}' },
+            { id: nextBlockId('r'), label: 'Tax-Deductible Amount', value: '${{Opportunity.Amount}}', emphasize: true },
+          ],
+        },
+        {
+          ...(createBlock('callout', '#047857') as Extract<EmailBlock, { type: 'callout' }>),
+          tone: 'info',
+          title: 'IRS IRC Section 170 Disclosure',
+          body: 'No goods or services were provided in exchange for this contribution. Federal Tax ID (EIN): **{{org_ein}}**.',
+        },
+        createBlock('footer', '#047857'),
+      ],
+    }),
+  },
+  {
+    id: 'afnp-gift-receipt',
+    name: 'Agentforce Nonprofit Gift Receipt',
+    slug: 'afnp-gift-receipt',
+    category: 'Nonprofit',
+    description: 'Instant GiftTransaction receipt mapped for Salesforce Agentforce Nonprofit & Person Accounts.',
+    targetObject: 'GiftTransaction',
+    subject: 'Thank you for your gift of ${{GiftTransaction.CurrentAmount}}',
+    preheader: 'Your official donation receipt and tax acknowledgment.',
+    accentColor: '#0f766e',
+    document: () => ({
+      version: 1,
+      theme: { ...DEFAULT_THEME, brandColor: '#0f766e' },
+      blocks: [
+        {
+          ...(createBlock('header', '#0f766e') as Extract<EmailBlock, { type: 'header' }>),
+          brandName: 'Hope Community Foundation',
+          badgeText: 'Donation Receipt',
+        },
+        {
+          ...(createBlock('heading', '#0f766e') as Extract<EmailBlock, { type: 'heading' }>),
+          text: 'Thank you, {{GiftTransaction.Donor.Name}}!',
+        },
+        {
+          ...(createBlock('text', '#0f766e') as Extract<EmailBlock, { type: 'text' }>),
+          text: 'We have recorded your contribution. Please keep this message for your 501(c)(3) tax records.',
+        },
+        {
+          ...(createBlock('keyValue', '#0f766e') as Extract<EmailBlock, { type: 'keyValue' }>),
+          title: 'Transaction Details',
+          rows: [
+            { id: nextBlockId('r'), label: 'Transaction', value: '{{GiftTransaction.Name}}' },
+            { id: nextBlockId('r'), label: 'Date', value: '{{GiftTransaction.TransactionDate}}' },
+            { id: nextBlockId('r'), label: 'Amount', value: '${{GiftTransaction.CurrentAmount}}', emphasize: true },
+          ],
+        },
+        {
+          ...(createBlock('callout', '#0f766e') as Extract<EmailBlock, { type: 'callout' }>),
+          tone: 'success',
+          title: 'Tax Deductibility',
+          body: 'No goods or services were provided in consideration for this gift. EIN: **{{org_ein}}**.',
+        },
+        createBlock('footer', '#0f766e'),
+      ],
+    }),
+  },
+  {
+    id:'annual-household-statement', name:'Annual household statement', slug:'annual-household-statement',
+    category:'Nonprofit',targetObject:'Account',description:'One itemized summary per account from approved gifts in Bulk Send.',
+    subject:'Your {{tax_year}} giving statement',preheader:'An itemized summary for {{Account.Name}}.',accentColor:'#15803d',
+    document:()=>({version:1,theme:DEFAULT_THEME,blocks:[
+      {...(createBlock('heading') as Extract<EmailBlock,{type:'heading'}>),text:'Thank you, {{Account.Name}}'},
+      {...(createBlock('text') as Extract<EmailBlock,{type:'text'}>),text:'Gifts received in {{tax_year}} · {{gift_lines}}'},
+      {...(createBlock('heading') as Extract<EmailBlock,{type:'heading'}>),text:'Total received · {{total_gifts}} {{currency}}'},
+      {...(createBlock('text') as Extract<EmailBlock,{type:'text'}>),text:'{{organization}} · EIN {{org_ein}}. {{acknowledgment}}'},
+      createBlock('footer')
+    ]}),
+  },
+  {
+    id: 'npsp-year-end-tax-statement',
+    name: 'Year-End Consolidated Tax Statement',
+    slug: 'npsp-year-end-tax-statement',
+    category: 'Nonprofit',
+    description: 'Annual donor giving statement mapped to NPSP Contact Total Gifts Last Year (filter > 0 in Bulk Send).',
+    targetObject: 'Contact',
+    subject: 'Your {{tax_year}} Annual Charitable Giving Statement',
+    preheader: 'Consolidated 501(c)(3) tax summary for {{Contact.FirstName}}.',
+    accentColor: '#15803d',
+    document: () => ({
+      version: 1,
+      theme: { ...DEFAULT_THEME, brandColor: '#15803d' },
+      blocks: [
+        {
+          ...(createBlock('header', '#15803d') as Extract<EmailBlock, { type: 'header' }>),
+          brandName: 'Hope Community Foundation',
+          badgeText: 'Annual Tax Statement',
+        },
+        {
+          ...(createBlock('heading', '#15803d') as Extract<EmailBlock, { type: 'heading' }>),
+          text: 'Thank you for standing with us in {{tax_year}}, {{Contact.FirstName}}',
+        },
+        {
+          ...(createBlock('text', '#15803d') as Extract<EmailBlock, { type: 'text' }>),
+          text: 'Below is your consolidated tax-deductible giving summary for **{{Contact.Account.Name}}**. Please retain this statement for your federal tax return.',
+        },
+        {
+          ...(createBlock('keyValue', '#15803d') as Extract<EmailBlock, { type: 'keyValue' }>),
+          title: 'Annual Giving Total',
+          rows: [
+            { id: nextBlockId('r'), label: 'Donor / Household', value: '{{Contact.Account.Name}}' },
+            { id: nextBlockId('r'), label: 'Tax Year', value: '{{tax_year}}' },
+            { id: nextBlockId('r'), label: 'Total Deductible Gifts', value: '${{Contact.npo02__OppAmountLastYear__c}}', emphasize: true },
+          ],
+        },
+        {
+          ...(createBlock('callout', '#15803d') as Extract<EmailBlock, { type: 'callout' }>),
+          tone: 'info',
+          title: 'IRC Section 170 Statement',
+          body: 'No goods or services were provided in exchange for these contributions unless itemized separately. Federal EIN: **{{org_ein}}**.',
+        },
+        createBlock('footer', '#15803d'),
+      ],
+    }),
+  },
+  {
+    id: 'staffing-job-redeploy-alert',
+    name: 'Staffing Placement & Job Alert',
+    slug: 'staffing-job-redeploy-alert',
+    category: 'Staffing ATS',
+    description: 'Opted-in candidate redeployment & matching role alert from Custom ATS Objects (Bullhorn TR1__, Placement__c).',
+    targetObject: 'Placement__c',
+    subject: 'Next assignment options before {{Placement__c.End_Date__c}}',
+    preheader: 'Your current placement wraps up soon — review matching openings.',
+    accentColor: '#7c3aed',
+    document: () => ({
+      version: 1,
+      theme: { ...DEFAULT_THEME, brandColor: '#7c3aed' },
+      blocks: [
+        {
+          ...(createBlock('header', '#7c3aed') as Extract<EmailBlock, { type: 'header' }>),
+          brandName: 'Talent Partners Staffing',
+          badgeText: 'Placement Update',
+        },
+        {
+          ...(createBlock('heading', '#7c3aed') as Extract<EmailBlock, { type: 'heading' }>),
+          text: 'Hi {{Placement__c.Candidate__r.FirstName}}, let’s line up your next role',
+        },
+        {
+          ...(createBlock('text', '#7c3aed') as Extract<EmailBlock, { type: 'text' }>),
+          text: 'Your current assignment (**{{job_title}}**) is scheduled to conclude on **{{Placement__c.End_Date__c}}**. Reply directly to this email or pick a time below so we can match you before your end date.',
+        },
+        {
+          ...(createBlock('keyValue', '#7c3aed') as Extract<EmailBlock, { type: 'keyValue' }>),
+          title: 'Current Assignment',
+          rows: [
+            { id: nextBlockId('r'), label: 'Placement', value: '{{Placement__c.Name}}' },
+            { id: nextBlockId('r'), label: 'Role', value: '{{job_title}}' },
+            { id: nextBlockId('r'), label: 'Scheduled End Date', value: '{{Placement__c.End_Date__c}}', emphasize: true },
+          ],
+        },
+        {
+          ...(createBlock('button', '#7c3aed') as Extract<EmailBlock, { type: 'button' }>),
+          label: 'View matching open roles',
+          url: '{{jobs_portal_url}}',
+          buttonColor: '#7c3aed',
+        },
+        createBlock('footer', '#7c3aed'),
       ],
     }),
   },

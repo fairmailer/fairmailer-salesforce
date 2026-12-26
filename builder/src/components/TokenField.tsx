@@ -285,31 +285,53 @@ export function TokenField({
   );
 }
 
+export type InlineToken =
+  | { kind: 'text'; text: string }
+  | { kind: 'bold'; text: string }
+  | { kind: 'italic'; text: string }
+  | { kind: 'link'; label: string; url: string };
+
+export function parseInlineLine(line: string): InlineToken[] {
+  const tokens: InlineToken[] = [];
+  let last = 0;
+  for (const m of line.matchAll(/\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*\n]+)\*/g)) {
+    if (m.index > last) tokens.push({ kind: 'text', text: line.slice(last, m.index) });
+    if (m[1]) tokens.push({ kind: 'link', label: m[1], url: m[2] });
+    else if (m[3]) tokens.push({ kind: 'bold', text: m[3] });
+    else tokens.push({ kind: 'italic', text: m[4] });
+    last = m.index + m[0].length;
+  }
+  if (last < line.length) tokens.push({ kind: 'text', text: line.slice(last) });
+  return tokens;
+}
+
 /** Read-only text with the same chips. `rich` also shows **bold**, *italic* and [links](url). */
 export function TokenText({ value, rich, linkColor }: { value: string; rich?: boolean; linkColor?: string }) {
   const { fields } = useFields();
-  const plain = (s: string, key: string) =>
+  const plain = (s: string) =>
     splitTokens(s).map((p, i) =>
       p.path !== undefined ? (
-        <span key={`${key}${i}`} className="fm-token" title={p.path}>
+        <span key={i} className="fm-token" title={p.path}>
           {fieldLabel(p.path, fields)}
         </span>
       ) : (
-        <React.Fragment key={`${key}${i}`}>{p.text}</React.Fragment>
+        <React.Fragment key={i}>{p.text}</React.Fragment>
       ),
     );
-  if (!rich) return <>{plain(value, 'p')}</>;
-  const out: React.ReactNode[] = [];
-  const re = /\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*\n]+)\*/g;
-  let last = 0;
-  for (const m of value.matchAll(re)) {
-    const at = m.index ?? 0;
-    out.push(...plain(value.slice(last, at), `t${at}`));
-    if (m[1]) out.push(<span key={at} style={{ color: linkColor, textDecoration: 'underline' }}>{plain(m[1], `l${at}`)}</span>);
-    else if (m[3]) out.push(<strong key={at}>{plain(m[3], `b${at}`)}</strong>);
-    else out.push(<em key={at}>{plain(m[4], `i${at}`)}</em>);
-    last = at + m[0].length;
-  }
-  out.push(...plain(value.slice(last), 'end'));
-  return <>{out}</>;
+  if (!rich) return <>{plain(value)}</>;
+  return (
+    <>
+      {parseInlineLine(value).map((t, i) => {
+        if (t.kind === 'link')
+          return (
+            <span key={i} title={t.url} style={{ color: linkColor, textDecoration: 'underline' }}>
+              {plain(t.label)}
+            </span>
+          );
+        if (t.kind === 'bold') return <strong key={i}>{plain(t.text)}</strong>;
+        if (t.kind === 'italic') return <em key={i}>{plain(t.text)}</em>;
+        return <React.Fragment key={i}>{plain(t.text)}</React.Fragment>;
+      })}
+    </>
+  );
 }

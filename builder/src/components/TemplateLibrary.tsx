@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import type { StarterPreset } from '../data/starters';
 import { guidance } from '../state/onboarding';
 import type { ConnectionInfo, SyncStatus, TemplateRecord } from '../types/template';
-import { StarterGrid } from './StarterGalleryModal';
+import type { Focus } from '../state/personalization';
+import { FocusLine, StarterGrid } from './StarterGalleryModal';
 import { EmailThumb, Menu, Status, statusLabel } from './ui';
 
 interface TemplateLibraryProps {
@@ -13,6 +14,12 @@ interface TemplateLibraryProps {
   checking: boolean;
   importing: boolean;
   seeding: boolean;
+  starters: StarterPreset[];
+  picks: StarterPreset[];
+  focus?: Focus;
+  askForStar: boolean;
+  onStarDismissed: () => void;
+  onChangeFocus: () => void;
   onNewTemplate: () => void;
   onPickStarter: (preset: StarterPreset) => void;
   onSeedStarters: () => void;
@@ -21,6 +28,8 @@ interface TemplateLibraryProps {
   onDeleteTemplate: (tpl: TemplateRecord) => void;
   onUseInFlow: (tpl: TemplateRecord) => void;
   onImportRemote: () => void;
+  onImportSalesforce: () => void;
+  onImportFile: () => void;
   onOpenSetup: () => void;
   onRefreshConnection: () => void;
 }
@@ -34,6 +43,12 @@ export function TemplateLibrary({
   checking,
   importing,
   seeding,
+  starters,
+  picks,
+  focus,
+  askForStar,
+  onStarDismissed,
+  onChangeFocus,
   onNewTemplate,
   onPickStarter,
   onSeedStarters,
@@ -42,11 +57,14 @@ export function TemplateLibrary({
   onDeleteTemplate,
   onUseInFlow,
   onImportRemote,
+  onImportSalesforce,
+  onImportFile,
   onOpenSetup,
   onRefreshConnection,
 }: TemplateLibraryProps) {
   const linked = connection?.connected && !connection.needsManageScope;
   const retryable = connection?.issue === 'unavailable';
+  const [starHidden, setStarHidden] = useState(false);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | SyncStatus>('ALL');
 
@@ -63,11 +81,15 @@ export function TemplateLibrary({
       <div className="fm-page-head">
         <h1>Templates</h1>
         <div className="fm-actions">
-          {linked && (
-            <button type="button" className="fm-btn" disabled={importing} onClick={onImportRemote}>
-              {importing ? 'Importing…' : 'Import from FairMailer'}
-            </button>
-          )}
+          <Menu
+            label="Import templates"
+            text={importing ? 'Importing…' : 'Import'}
+            items={[
+              { label: 'From Salesforce email templates', disabled: importing, onSelect: onImportSalesforce },
+              { label: 'From an HTML file, such as Mailchimp', disabled: importing, onSelect: onImportFile },
+              ...(linked ? [{ label: 'From FairMailer', disabled: importing, onSelect: onImportRemote }] : []),
+            ]}
+          />
           <button type="button" className="fm-btn fm-primary" onClick={onNewTemplate}>
             New template
           </button>
@@ -93,11 +115,16 @@ export function TemplateLibrary({
           <p>
             Choose a design to start with, or{' '}
             <button type="button" className="fm-link" disabled={seeding} onClick={onSeedStarters}>
-              {seeding ? 'adding three starters…' : 'add three starters to your org'}
+              {seeding
+                ? 'adding starters…'
+                : picks.length === 1
+                  ? 'add our pick to your org'
+                  : `add our ${picks.length === 2 ? 'two' : 'three'} picks to your org`}
             </button>
             .
           </p>
-          <StarterGrid onSelect={onPickStarter} />
+          <StarterGrid starters={starters} onSelect={onPickStarter} />
+          <FocusLine focus={focus} onChange={onChangeFocus} />
         </section>
       ) : (
         <>
@@ -166,6 +193,29 @@ export function TemplateLibrary({
             </div>
           )}
         </>
+      )}
+
+      {askForStar && !starHidden && (
+        <div className="fm-star" role="status">
+          <p>
+            Enjoying FairMailer?{' '}
+            <a href="https://github.com/fairmailer/fairmailer-salesforce" target="_blank" rel="noopener noreferrer">
+              Star it on GitHub
+            </a>{' '}
+            to help others find it.
+          </p>
+          <button
+            type="button"
+            className="fm-btn fm-icon is-small"
+            aria-label="Hide this message"
+            onClick={() => {
+              setStarHidden(true);
+              onStarDismissed();
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
     </main>
   );
