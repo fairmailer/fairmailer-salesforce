@@ -1,22 +1,80 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
-import { FAIRMAILER_MAX_BODY_BYTES, utf8ByteLength } from '../compiler/compileEmail';
+import {
+  FAIRMAILER_MAX_BODY_BYTES,
+  applySampleValues,
+  compileEmailHtml,
+  utf8ByteLength,
+} from '../compiler/compileEmail';
+import { darken } from '../data/darkMode';
 import { fieldLabel } from '../data/fieldLabels';
-import type { RecordSearchOption } from '../types/template';
-import type { StudioViewMode } from './StudioTopBar';
+import { SCENES, dropTokens, sceneValues, type Scene } from '../state/review';
+import type { EmailDocument, RecordSearchOption } from '../types/template';
 import { useFields } from './TokenField';
 import { CopyButton, usePopover } from './ui';
 
-interface PreviewPaneProps {
-  mode: Exclude<StudioViewMode, 'edit'>;
-  onModeChange: (mode: StudioViewMode) => void;
-  subject: string;
-  /** With values filled in, for looking at. */
-  previewHtml: string;
+export function CodePane({
+  html,
+  autoText,
+  customText,
+  onCustomTextChange,
+}: {
   /** With merge fields intact, as it is saved. */
   html: string;
-  backdropColor: string;
-  contentWidth: number;
+  autoText: string;
+  customText: string | undefined;
+  onCustomTextChange: (value: string | undefined) => void;
+}) {
+  const [kind, setKind] = useState<'HTML' | 'Plain text'>('HTML');
+  const bytes = utf8ByteLength(html);
+  const over = bytes > FAIRMAILER_MAX_BODY_BYTES;
+  const text = customText ?? autoText;
+  return (
+    <div className="fm-code-view">
+      <div className="fm-code-head">
+        <div className="fm-segmented" role="group" aria-label="Format">
+          {(['HTML', 'Plain text'] as const).map((k) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {k}
+            </button>
+          ))}
+        </div>
+        {kind === 'HTML' ? (
+          <span className={over ? 'is-over' : ''}>
+            {(bytes / 1024).toFixed(1)} KB of {FAIRMAILER_MAX_BODY_BYTES / 1024} KB
+            {over && '. Shorten this email before publishing.'}
+          </span>
+        ) : (
+          <label className="fm-check">
+            <input
+              type="checkbox"
+              checked={customText !== undefined}
+              onChange={(e) => onCustomTextChange(e.target.checked ? autoText : undefined)}
+            />
+            Write my own version
+          </label>
+        )}
+        <CopyButton key={kind} value={kind === 'HTML' ? html : text} label={kind === 'HTML' ? 'Copy HTML' : 'Copy text'} />
+      </div>
+      {kind === 'HTML' ? (
+        <pre tabIndex={0}>{html}</pre>
+      ) : (
+        <textarea
+          aria-label="Plain text version"
+          readOnly={customText === undefined}
+          value={text}
+          onChange={(e) => onCustomTextChange(e.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PreviewPaneProps {
+  doc: EmailDocument;
+  subject: string;
+  preheader: string;
+  sender: string;
   targetObject: string;
   recordLabel: string | null;
   variables: string[];
@@ -25,83 +83,72 @@ interface PreviewPaneProps {
   onSearchRecords: (term: string) => Promise<RecordSearchOption[]>;
   onPickRecord: (record: RecordSearchOption) => Promise<void>;
   onClearRecord: () => void;
-  autoText: string;
-  customText: string | null;
-  onCustomTextChange: (value: string | null) => void;
+  onOpenData: () => void;
 }
 
-export function PreviewPane(props: PreviewPaneProps) {
-  const { mode, html, autoText, customText, onCustomTextChange } = props;
-  if (mode === 'desktop' || mode === 'mobile') return <Preview {...props} phone={mode === 'mobile'} />;
-
-  if (mode === 'html') {
-    const bytes = utf8ByteLength(html);
-    const over = bytes > FAIRMAILER_MAX_BODY_BYTES;
-    return (
-      <div className="fm-code-view">
-        <div className="fm-code-head">
-          <h2>HTML</h2>
-          <span className={over ? 'is-over' : ''}>
-            {(bytes / 1024).toFixed(1)} KB of {FAIRMAILER_MAX_BODY_BYTES / 1024} KB
-            {over && '. Shorten this email before syncing.'}
-          </span>
-          <CopyButton value={html} label="Copy HTML" />
-        </div>
-        <pre tabIndex={0}>{html}</pre>
-      </div>
-    );
-  }
-
-  const text = customText ?? autoText;
+export function PreviewPane({ doc, subject, preheader, sender, onOpenData, ...data }: PreviewPaneProps) {
+  const { fields } = useFields();
+  const [scene, setScene] = useState<Scene>('Sample data');
+  const [dark, setDark] = useState(false);
+  const { variables, values: samples } = data;
+  const values = useMemo(() => sceneValues(scene, variables, samples, doc.fields), [scene, variables, samples, doc.fields]);
+  const html = useMemo(() => {
+    const filled = dropTokens(compileEmailHtml(doc, { preheader, sampleValues: values }));
+    return dark ? darken(filled) : filled;
+  }, [doc, preheader, values, dark]);
+  const line = (text: string) => dropTokens(applySampleValues(text, values, false));
+  const gaps = variables.filter((v) => !doc.fields?.[v]?.required && !doc.fields?.[v]?.fallback?.trim());
+  const required = variables.filter((v) => doc.fields?.[v]?.required);
   return (
-    <div className="fm-code-view">
-      <div className="fm-code-head">
-        <h2>Plain text</h2>
-        <label className="fm-check">
-          <input
-            type="checkbox"
-            checked={customText !== null}
-            onChange={(e) => onCustomTextChange(e.target.checked ? autoText : null)}
-          />
-          Write my own version
-        </label>
-        <CopyButton value={text} label="Copy text" />
-      </div>
-      <textarea
-        aria-label="Plain text version"
-        readOnly={customText === null}
-        value={text}
-        onChange={(e) => onCustomTextChange(e.target.value)}
-      />
-    </div>
-  );
-}
-
-function Preview({
-  phone,
-  onModeChange,
-  subject,
-  previewHtml,
-  backdropColor,
-  contentWidth,
-  ...rest
-}: PreviewPaneProps & { phone: boolean }) {
-  return (
-    <div className="fm-preview" style={{ backgroundColor: backdropColor }}>
+    <div className={`fm-preview ${dark ? 'is-dark' : ''}`}>
       <div className="fm-preview-bar">
-        <DataPicker {...rest} />
-        <div className="fm-segmented" role="group" aria-label="Screen size">
-          <button type="button" aria-pressed={!phone} onClick={() => onModeChange('desktop')}>
-            Desktop
-          </button>
-          <button type="button" aria-pressed={phone} onClick={() => onModeChange('mobile')}>
-            Phone
-          </button>
+        <div className="fm-segmented" role="group" aria-label="Preview with">
+          {SCENES.map((s) => (
+            <button key={s} type="button" aria-pressed={scene === s} onClick={() => setScene(s)}>
+              {s}
+            </button>
+          ))}
         </div>
+        {scene === 'Sample data' && <DataPicker {...data} />}
+        {scene === 'Long values' && <p>Check that long names still fit.</p>}
+        {scene === 'Missing values' && (
+          <p>
+            {!variables.length ? (
+              'This email uses no Salesforce fields.'
+            ) : gaps.length ? (
+              <>
+                Look for a gap at {gaps.map((v) => fieldLabel(v, fields)).join(', ')}.{' '}
+                <button type="button" className="fm-link" onClick={onOpenData}>
+                  Add a fallback
+                </button>
+              </>
+            ) : required.length ? (
+              `Without ${required.map((v) => fieldLabel(v, fields)).join(', ')}, the email is not sent.`
+            ) : (
+              'Your fallbacks fill every gap.'
+            )}
+          </p>
+        )}
+        <label className="fm-check">
+          <input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} />
+          Dark mode
+        </label>
       </div>
-      <div className={`fm-device ${phone ? 'is-phone' : ''}`} style={{ maxWidth: phone ? 375 : contentWidth + 80 }}>
-        <p className="fm-device-subject">{subject || 'No subject'}</p>
-        <iframe title={phone ? 'Phone preview' : 'Desktop preview'} sandbox="" srcDoc={previewHtml} />
+      <div className="fm-devices">
+        {(['Desktop', 'Phone'] as const).map((device) => (
+          <section
+            key={device}
+            aria-label={device}
+            className={`fm-device ${device === 'Phone' ? 'is-phone' : ''}`}
+            style={device === 'Phone' ? undefined : { maxWidth: doc.theme.contentWidth + 80 }}
+          >
+            <div className="fm-device-head">
+              <b>{line(subject) || 'No subject'}</b>
+              <small>{sender}</small>
+            </div>
+            <iframe title={`${device} preview`} sandbox="" srcDoc={html} />
+          </section>
+        ))}
       </div>
     </div>
   );

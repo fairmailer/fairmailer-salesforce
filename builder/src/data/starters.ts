@@ -79,6 +79,8 @@ export function createBlock(type: BlockType, brandColor = DEFAULT_THEME.brandCol
         borderRadius: 8,
         padding: { top: 12, right: 32, bottom: 12, left: 32 },
       };
+    case 'items':
+      return { id, type: 'items', padding: { top: 8, right: 32, bottom: 8, left: 32 } };
     case 'columns':
       return {
         id,

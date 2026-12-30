@@ -1,5 +1,8 @@
 public with sharing class FairMailerDesign {
     private static final String DEFAULT_COLOR = '#2563eb';
+    private static final String ORDER_ITEMS = 'line_items';
+    /** Where FairMailer puts the product rows. Channels that cannot fill it leave it out. */
+    public static final String ITEMS_MARK = '<!--line_items-->';
 
     public static Map<String, String> orgInfo() {
         String orgName = UserInfo.getOrganizationName();
@@ -55,6 +58,37 @@ public with sharing class FairMailerDesign {
             throw new AuraHandledException('Enter a valid sender email address.');
         }
         return clean;
+    }
+
+    /**
+     * Puts the template's own words where a merge field came back empty.
+     * Returns the first required field without a value, or null when the email can go out.
+     */
+    public static String fillEmpty(Map<String, Object> data, String fieldsJson) {
+        if (String.isBlank(fieldsJson)) return null;
+        Object parsed;
+        try {
+            parsed = JSON.deserializeUntyped(fieldsJson);
+        } catch (JSONException e) {
+            return null;
+        }
+        if (!(parsed instanceof Map<String, Object>)) return null;
+        Map<String, Object> fields = (Map<String, Object>) parsed;
+        for (String name : fields.keySet()) {
+            if (name == ORDER_ITEMS || !(fields.get(name) instanceof Map<String, Object>)) continue;
+            Object given = data.get(name);
+            if (given != null && String.isNotBlank(String.valueOf(given))) continue;
+            Map<String, Object> rule = (Map<String, Object>) fields.get(name);
+            if (rule.get('required') == true) return name;
+            Object words = rule.get('fallback');
+            if (words != null && String.isNotBlank(String.valueOf(words))) data.put(name, String.valueOf(words));
+        }
+        return null;
+    }
+
+    /** True when the design has a block that lists the record's products. */
+    public static Boolean listsItems(String fieldsJson) {
+        return String.isNotBlank(fieldsJson) && fieldsJson.contains('"' + ORDER_ITEMS + '"');
     }
 
     /** The shared settings row, ready to upsert by key. */

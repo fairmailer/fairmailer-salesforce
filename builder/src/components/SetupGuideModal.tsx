@@ -39,6 +39,7 @@ export function SetupGuideModal({
   const [manual, setManual] = useState(false);
   const [step, setStep] = useState(c?.connected ? 3 : prefs.read('step') === '2' ? 2 : 1);
   const ready = c?.connected && !c.needsManageScope;
+  const refused = c?.needsManageScope || ['invalid', 'access', 'wrong_app', 'plan'].includes(c?.issue ?? '');
   const next = (n: number) => {
     prefs.write('step', String(n));
     setStep(n);
@@ -104,7 +105,7 @@ export function SetupGuideModal({
               </button>
             )
           )}
-          {native && step === 3 && (ready || c?.issue === 'invalid' || c?.issue === 'access' || c?.needsManageScope) && (
+          {native && step === 3 && (ready || refused) && (
             <button type="button" className="fm-btn" disabled={checking || opening} onClick={() => void openKeyDialog()}>
               Replace key
             </button>
@@ -150,6 +151,10 @@ export function SetupGuideModal({
             <div>
               <dt>Name</dt>
               <dd>Salesforce</dd>
+            </div>
+            <div>
+              <dt>Use this key in</dt>
+              <dd>FairMailer for Salesforce</dd>
             </div>
             <div>
               <dt>Type</dt>
@@ -245,7 +250,7 @@ export function SetupGuideModal({
             </div>
           )}
           {!checking && ready && !c.keyKind && <p>Key type unavailable. You can still preview emails here.</p>}
-          {!checking && (c?.issue === 'invalid' || c?.needsManageScope) && (
+          {!checking && refused && (
             <div className="fm-actions">
               <button type="button" className="fm-btn is-outline" onClick={() => next(1)}>
                 Review key settings

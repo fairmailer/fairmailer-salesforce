@@ -1,11 +1,14 @@
 import { useId } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Bold, Copy, Plus, Trash2, X } from 'lucide-react';
+import { fieldLabel } from '../data/fieldLabels';
 import { nextBlockId } from '../data/starters';
+import type { PanelTab } from '../state/review';
 import type {
   CalloutTone,
   ColumnRatio,
   EmailBlock,
   EmailTheme,
+  FieldRule,
   KeyValueRow,
   SObjectOption,
   TextAlign,
@@ -13,7 +16,7 @@ import type {
 import { blockLabel } from './BlocksPalette';
 import { INBOX, type SelectedTarget } from './EmailCanvas';
 import { FieldPicker } from './FieldPicker';
-import { TokenField } from './TokenField';
+import { TokenField, useFields } from './TokenField';
 
 const SWATCHES = [
   ['Blue', '#2563eb'],
@@ -172,6 +175,15 @@ interface InspectorPanelProps {
   selected: SelectedTarget | null;
   block: EmailBlock | null;
   fieldsLoading: boolean;
+  tab: PanelTab;
+  released: boolean;
+  variables: string[];
+  rules: Record<string, FieldRule>;
+  hasBrand: boolean;
+  onTabChange: (tab: PanelTab) => void;
+  onRuleChange: (field: string, rule: FieldRule) => void;
+  onApplyBrand: () => void;
+  onConvertHtml: () => void;
   onNameChange: (value: string) => void;
   onSlugChange: (value: string) => void;
   onTargetObjectChange: (value: string) => void;
@@ -187,10 +199,22 @@ interface InspectorPanelProps {
 }
 
 export function InspectorPanel(props: InspectorPanelProps) {
-  const { selected, block } = props;
+  const { selected, block, tab, onTabChange } = props;
+  const first = selected?.blockId === INBOX ? 'Inbox' : block ? 'Block' : 'Email';
   return (
     <aside className="fm-inspector" aria-label="Properties">
-      {selected?.blockId === INBOX ? (
+      <div className="fm-segmented is-fill" role="group" aria-label="Panel">
+        {([['block', first], ['look', 'Look'], ['data', 'Data']] as const).map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={tab === value} onClick={() => onTabChange(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'look' ? (
+        <LookSettings {...props} />
+      ) : tab === 'data' ? (
+        <DataSettings {...props} />
+      ) : selected?.blockId === INBOX ? (
         <InboxSettings {...props} />
       ) : block ? (
         <BlockSettings key={block.id} {...props} block={block} />
@@ -230,12 +254,10 @@ function EmailSettings({
   slug,
   targetObject,
   objects,
-  theme,
+  released,
   onNameChange,
   onSlugChange,
   onTargetObjectChange,
-  onThemeChange,
-  onApplyBrandToAllButtons,
 }: InspectorPanelProps) {
   return (
     <>
@@ -267,10 +289,64 @@ function EmailSettings({
           className="is-code"
           spellCheck={false}
           value={slug}
+          readOnly={released}
           onChange={(e) => onSlugChange(e.target.value)}
         />
-        <small>Flow uses this ID to find the template.</small>
+        <small>{released ? 'Flows use this ID, so it stays the same.' : 'Flow uses this ID to find the template.'}</small>
       </label>
+    </>
+  );
+}
+
+function DataSettings({ variables, rules, targetObject, fieldsLoading, onRuleChange }: InspectorPanelProps) {
+  const { fields } = useFields();
+  if (!variables.length)
+    return (
+      <>
+        <p className="fm-note">Salesforce fields you add to this email appear here, so you can choose what happens when one is empty.</p>
+        <FieldPicker object={targetObject} loading={fieldsLoading} />
+      </>
+    );
+  return (
+    <>
+      <p className="fm-note">Choose what people see when a field is empty on the record.</p>
+      {variables.map((name) => {
+        const { fallback = '', required = false } = rules[name] ?? {};
+        const label = fieldLabel(name, fields);
+        return (
+          <div key={name} className="fm-rule-row" role="group" aria-label={label}>
+            <label className="fm-field">
+              <span title={name}>{label}</span>
+              <input
+                type="text"
+                value={required ? '' : fallback}
+                disabled={required}
+                placeholder={required ? 'Always needed' : 'Write a fallback'}
+                onChange={(e) => onRuleChange(name, { fallback: e.target.value })}
+              />
+            </label>
+            <label className="fm-check">
+              <input type="checkbox" checked={required} onChange={(e) => onRuleChange(name, { fallback, required: e.target.checked })} />
+              Don’t send without it
+            </label>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function LookSettings({ theme, hasBrand, onThemeChange, onApplyBrand, onApplyBrandToAllButtons }: InspectorPanelProps) {
+  return (
+    <>
+      {hasBrand && (
+        <div className="fm-brand-look">
+          <button type="button" className="fm-btn is-outline" onClick={onApplyBrand}>
+            Use your Brand settings
+          </button>
+          <p className="fm-note">Adds your color, logo, company name and address.</p>
+        </div>
+      )}
       <div>
         <ColorField label="Brand color" value={theme.brandColor} onChange={(brandColor) => onThemeChange({ brandColor })} />
         <div className="fm-swatches">
@@ -289,9 +365,7 @@ function EmailSettings({
           Use on all buttons
         </button>
       </div>
-      <details>
-        <summary>Layout and font</summary>
-        <div className="fm-details">
+      <>
           <ColorField label="Page color" value={theme.backdropColor} onChange={(backdropColor) => onThemeChange({ backdropColor })} />
           <ColorField label="Email color" value={theme.canvasColor} onChange={(canvasColor) => onThemeChange({ canvasColor })} />
           <Slider label="Width" min={520} max={680} step={10} value={theme.contentWidth} onChange={(contentWidth) => onThemeChange({ contentWidth })} />
@@ -309,8 +383,7 @@ function EmailSettings({
               ))}
             </select>
           </label>
-        </div>
-      </details>
+      </>
     </>
   );
 }
@@ -325,12 +398,13 @@ function BlockSettings({
   onMove,
   onDuplicate,
   onDelete,
+  onConvertHtml,
 }: InspectorPanelProps & { block: EmailBlock }) {
   const child = Boolean(selected?.childId);
   const label = blockLabel(block.type);
   /** Patches only this block type, so a stale handler can never write foreign keys. */
   const patch = (change: object) => onBlockChange((b) => (b.type === block.type ? ({ ...b, ...change } as EmailBlock) : b));
-  const takesFields = !['columns', 'divider', 'spacer'].includes(block.type);
+  const takesFields = !['columns', 'divider', 'spacer', 'items'].includes(block.type);
   const button = (Icon: typeof Copy, text: string, onClick: () => void) => (
     <button type="button" className="fm-btn fm-icon" title={text} aria-label={`${text} ${label}`} onClick={onClick}>
       <Icon size={17} />
@@ -448,8 +522,25 @@ function BlockSettings({
       {block.type === 'spacer' && (
         <Slider label="Height" min={8} max={64} step={4} value={block.height} onChange={(height) => patch({ height })} />
       )}
+      {block.type === 'items' && (
+        <p className="fm-note">
+          {['Order', 'Quote', 'Opportunity'].includes(targetObject)
+            ? `Lists up to 50 products from the ${targetObject}. A record without products is not sent.`
+            : 'Choose Order, Quote or Opportunity as the Salesforce object to list its products.'}
+        </p>
+      )}
       {block.type === 'html' && (
-        <TextField primary multiline code label="HTML" value={block.html} onChange={(html) => patch({ html })} />
+        <>
+          <TextField primary multiline code label="HTML" value={block.html} onChange={(html) => patch({ html })} />
+          {!child && (
+            <div>
+              <button type="button" className="fm-btn is-outline" onClick={onConvertHtml}>
+                Turn into blocks
+              </button>
+              <p className="fm-note">Text, pictures and buttons become blocks you can click and edit. You can undo this.</p>
+            </div>
+          )}
+        </>
       )}
       {block.type === 'footer' && (
         <>

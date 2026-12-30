@@ -21,7 +21,10 @@ import type {
   SendTestEmailResult,
   StatusSyncResult,
   SyncScheduleInfo,
+  TemplateContent,
+  TemplateHistory,
   TemplateRecord,
+  TemplateVersion,
   TemplateSource,
   TrackingSetup,
 } from '../types/template';
@@ -241,6 +244,30 @@ function seedStandaloneTemplates(): TemplateRecord[] {
     // ignore
   }
   return initial;
+}
+
+const DRAFTS_KEY = 'fm:demo-drafts';
+interface DemoCopies {
+  draft: TemplateContent | null;
+  versions: (TemplateVersion & { content: TemplateContent })[];
+}
+function demoCopies(): Record<string, DemoCopies> {
+  try {
+    return JSON.parse(window.localStorage.getItem(DRAFTS_KEY) || '{}') as Record<string, DemoCopies>;
+  } catch {
+    return {};
+  }
+}
+function saveDemoCopies(id: string, change: (copies: DemoCopies) => DemoCopies): void {
+  const all = demoCopies();
+  try {
+    window.localStorage.setItem(
+      DRAFTS_KEY,
+      JSON.stringify({ ...all, [id]: change(all[id] ?? { draft: null, versions: [] }) }),
+    );
+  } catch {
+    // ignore
+  }
 }
 
 function saveStandaloneTemplates(list: TemplateRecord[]): void {
@@ -821,7 +848,23 @@ class SalesforceBridge {
     const list = seedStandaloneTemplates();
     const now = new Date().toISOString();
     const existingIdx = list.findIndex((t) => (input.id && t.id === input.id) || t.slug === input.slug);
+    const current = list[existingIdx];
+    const content: TemplateContent = {
+      name: input.name,
+      subject: input.subject,
+      preheader: input.preheader,
+      targetObject: input.targetObject,
+      designJson: input.designJson,
+    };
+    if (input.draft && current && (current.released ?? true)) {
+      saveDemoCopies(current.id!, (copies) => ({ ...copies, draft: content }));
+      list[existingIdx] = { ...current, released: true, hasDraft: true };
+      saveStandaloneTemplates(list);
+      return list[existingIdx];
+    }
     const saved: TemplateRecord = {
+      released: !input.draft,
+      hasDraft: false,
       id: input.id || (existingIdx >= 0 ? list[existingIdx].id : `a00DEMO${Date.now().toString(36)}`),
       name: input.name,
       slug: input.slug,
@@ -842,8 +885,35 @@ class SalesforceBridge {
     } else {
       list.unshift(saved);
     }
+    if (!input.draft)
+      saveDemoCopies(saved.id!, ({ versions }) => ({
+        draft: null,
+        versions: [{ id: `v${Date.now()}`, savedAt: now, savedBy: 'You', content }, ...versions].slice(0, 20),
+      }));
     saveStandaloneTemplates(list);
     return saved;
+  }
+
+  public async templateHistory(id: string): Promise<TemplateHistory> {
+    if (this.isSalesforce) return this.callParent<TemplateHistory>('TEMPLATE_HISTORY', { id });
+    return demoCopies()[id] ?? { draft: null, versions: [] };
+  }
+
+  public async readTemplateVersion(id: string): Promise<TemplateContent> {
+    if (this.isSalesforce) return this.callParent<TemplateContent>('READ_TEMPLATE_VERSION', { id });
+    const found = Object.values(demoCopies())
+      .flatMap((copies) => copies.versions)
+      .find((v) => v.id === id);
+    if (!found) throw new Error('This version is no longer available.');
+    return found.content;
+  }
+
+  public async discardTemplateDraft(id: string): Promise<TemplateRecord> {
+    if (this.isSalesforce) return this.callParent<TemplateRecord>('DISCARD_TEMPLATE_DRAFT', { id });
+    saveDemoCopies(id, (copies) => ({ ...copies, draft: null }));
+    const list = seedStandaloneTemplates().map((t) => (t.id === id ? { ...t, hasDraft: false } : t));
+    saveStandaloneTemplates(list);
+    return list.find((t) => t.id === id)!;
   }
 
   public async deleteTemplate(

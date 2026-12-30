@@ -15,6 +15,20 @@ import type {
 } from '../types/template';
 
 export const FAIRMAILER_MAX_BODY_BYTES = 131_072;
+/** FairMailer replaces this with the product rows of the record. */
+export const ITEMS_MARK = '<!--line_items-->';
+const SAMPLE_ITEMS = [
+  ['Trail jacket', '1', '89.00'],
+  ['Wool socks', '2', '40.00'],
+];
+/** The same table FairMailer writes, with example products. */
+const SAMPLE_TABLE = `<table width="100%" cellspacing="0" cellpadding="9" style="width:100%;margin:0 0 18px;border-collapse:collapse;font-size:15px;text-align:left;color:#2b2f36"><tr style="border-bottom:1px solid #d5dae2;font-size:13px"><th style="padding-left:0">Item</th><th>Qty</th><th style="text-align:right;padding-right:0">Total</th></tr>${SAMPLE_ITEMS.map(
+  ([name, qty, total]) =>
+    `<tr style="border-bottom:1px solid #e1e5eb"><td style="padding-left:0">${name}</td><td>${qty}</td><td style="text-align:right;padding-right:0">${total}</td></tr>`,
+).join('')}</table>`;
+export const showItems = (html: string) => html.split(ITEMS_MARK).join(SAMPLE_TABLE);
+export const showItemsText = (text: string) =>
+  text.split(ITEMS_MARK).join(['Item | Qty | Total', ...SAMPLE_ITEMS.map((row) => row.join(' | '))].join('\n'));
 
 const VAR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -337,6 +351,10 @@ function renderBlock(b: EmailBlock, theme: EmailTheme, sampleValues?: Record<str
     }
     case 'spacer':
       return `<tr><td style="height:${b.height}px;font-size:1px;line-height:${b.height}px;">&nbsp;</td></tr>`;
+    case 'items': {
+      const bg = b.backgroundColor ? `background-color:${b.backgroundColor};` : '';
+      return `<tr><td style="padding:${padStyle(b.padding)};${bg}font-family:${theme.fontFamily};">${sampleValues ? SAMPLE_TABLE : ITEMS_MARK}</td></tr>`;
+    }
     case 'html': {
       const bg = b.backgroundColor ? `background-color:${b.backgroundColor};` : '';
       const rawHtml = applySampleValues(b.html, sampleValues, false);
@@ -456,6 +474,8 @@ function blockToText(b: EmailBlock, sampleValues?: Record<string, string>): stri
       return '----------------------------------------';
     case 'spacer':
       return '';
+    case 'items':
+      return sampleValues ? showItemsText(ITEMS_MARK) : ITEMS_MARK;
     case 'html':
       return sub(b.html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     case 'footer':

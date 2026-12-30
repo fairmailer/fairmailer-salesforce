@@ -28,16 +28,19 @@ private class FairMailerWorkspaceTest {
             return res;
         }
     }
-    @IsTest static void localEditBlocksGeneratedFlow() {
+    @IsTest static void onlyPublishedTemplatesRunGeneratedFlows() {
         System.runAs(new User(Id=UserInfo.getUserId())) {
             Contact c=[SELECT Id,Email FROM Contact WHERE LastName='Reader' LIMIT 1];
             FairMailerSendEmail.Request req=new FairMailerSendEmail.Request();
             req.recordId=c.Id; req.sender='qa@example.org'; req.recipient=c.Email; req.retryPath='Email';
             req.templateSlug='hello'; req.idempotencyKey=c.Id+'-hello';
             Map<String,Object> draft=FairMailerTemplateController.saveTemplate(JSON.serialize(new Map<String,Object>{
+                'id'=>[SELECT Id FROM FairMailer_Template__c WHERE Slug__c='hello'].Id,
                 'slug'=>'hello','name'=>'Welcome','subject'=>'Edited','targetObject'=>'Contact','syncToFairMailer'=>false
             }));
-            System.assertEquals('Local',draft.get('syncStatus'));
+            System.assertEquals('Synced',draft.get('syncStatus'),'Editing must not stop a running Flow.');
+            System.assertEquals(true,draft.get('hasDraft'));
+            update new FairMailer_Template__c(Id=(Id)draft.get('id'),Sync_Status__c='Local');
             System.assertEquals('template_not_synced',
                 FairMailerSendEmail.send(new List<FairMailerSendEmail.Request>{req})[0].errorCode);
             System.assertEquals(0,Limits.getCallouts());

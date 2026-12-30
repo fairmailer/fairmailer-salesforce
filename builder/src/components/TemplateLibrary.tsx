@@ -174,9 +174,9 @@ export function TemplateLibrary({
                       <h2>{tpl.name}</h2>
                       <p>
                         {tpl.targetObject || 'No object'}
-                        <Status status={tpl.syncStatus} />
+                        <Status status={tpl.syncStatus} released={tpl.released} hasDraft={tpl.hasDraft} />
                       </p>
-                      {tpl.lastSyncError && <small>Saved in Salesforce. Check your connection, then sync again.</small>}
+                      {tpl.lastSyncError && <small>Saved in Salesforce. Check your connection, then publish again.</small>}
                     </div>
                     <Menu
                       up

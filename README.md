@@ -4,7 +4,7 @@
 
 [1-Click Install](#1-click-install-unlocked-package) · [CLI & Source Install](#install-from-source-via-salesforce-cli) · [Automation workspace](#automation-workspace) · [Flow example](#use-templates-in-salesforce-flow) · [Apex example](#send-email-from-apex) · [Compare delivery options](docs/delivery-options.md) · [FairMailer for Salesforce](https://fairmailer.com/integrations/salesforce)
 
-**Unlocked Package (2GP) v1.6.1 (`04tgK000000lIntQAE`)** · MIT license · Install directly in Sandbox or Production without cloning Git (no Quotes prerequisite required). Includes the visual email builder, 24 starter Flows (including Nonprofit NPSP, Agentforce Nonprofit, and Staffing ATS), 10 starter templates, Custom Object & Campaign Bulk Send (up to 2,000 records/run via `POST /v1/emails/batch` with parent opt-out checks, `=`/`!=`/`>`/`>=`/`<`/`<=` filters, and Brand Kit EIN), 3-level merge lookups (`{{Object.Parent.Grandparent.Field}}`), record Quick Actions, and automatic hourly delivery & bounce sync with CSV export (up to 2,000 issues). Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Transactional API sends require a FairMailer workspace.
+**Unlocked Package (2GP) v1.7.0 (`04tgK000000mj7hQAA`)** · MIT license · Install directly in Sandbox or Production without cloning Git (no Quotes prerequisite required). Includes the visual email builder, 24 starter Flows (including Nonprofit NPSP, Agentforce Nonprofit, and Staffing ATS), 10 starter templates, Custom Object & Campaign Bulk Send (up to 2,000 records/run via `POST /v1/emails/batch` with parent opt-out checks, `=`/`!=`/`>`/`>=`/`<`/`<=` filters, and Brand Kit EIN), 3-level merge lookups (`{{Object.Parent.Grandparent.Field}}`), record Quick Actions, and automatic hourly delivery & bounce sync with CSV export (up to 2,000 issues). Open-source (not yet on AppExchange). The standalone builder uses sample data and needs no API key. Transactional API sends require a FairMailer workspace.
 
 [![Order confirmation in the visual email editor with Salesforce merge fields](docs/studio.png)](https://fairmailer.com/integrations/salesforce)
 
@@ -17,10 +17,15 @@
   - 12 transactional email blocks (Header, Heading, Text, Outlook-safe VML CTA Button, Image, 2-Column Responsive Layout, Order/Invoice Summary Table, Callout / OTP Code box, Divider, Spacer, Custom HTML, Footer).
   - Live **Salesforce Merge Field Picker** (`{{Contact.FirstName}}`, `{{Order.TotalAmount}}`, up to 3-level parent lookups like `{{npe01__OppPayment__c.npe01__Opportunity__r.npsp__Primary_Contact__r.Email}}`) plus unlimited Custom Object search across managed/namespaced schemas (`npe01__`, `npsp__`, `GiftTransaction`, `TR1__`, etc.).
   - 16 built-in Salesforce starter templates: six with pictures (Merry Christmas, Happy New Year, Warm Welcome, Monthly Newsletter, Event Invitation, Happy Birthday) and ten for records (Order Confirmation, Payment Receipt, Welcome Onboarding, Case Status Update, Verification / OTP Code, Nonprofit NPSP Donation Receipt, Agentforce Nonprofit Gift Receipt, Year-End 501(c)(3) Tax Statement, Annual household statement, Staffing & Recruiting Job Redeployment Alert) — auto-prioritized by detected org profile (NPSP, Agentforce Nonprofit, Staffing ATS, or B2B).
-  - Desktop & Mobile sandboxed preview, Sample Data preview, compiled HTML & auto-generated Plain Text views, 1-click **Send Test Email**, and 2-way sync with FairMailer `/v1/templates`.
+  - Click any heading, text, button or callout and type in place. Changes save by themselves as a draft. A template that Flows, sequences or campaigns already use stays exactly as it is until you choose **Publish**.
+  - **Data** sets what people see when a Salesforce field is empty, or stops the email when the field is required. Flows, bulk sends, sequences and campaigns all follow it.
+  - Desktop and phone previews side by side with sample data, a real record, long values, missing values and dark mode, plus the compiled HTML and plain text.
+  - **Publish** lists what still needs attention, with a Fix button for each. The last 20 published versions stay in **Version history**.
+  - A **Products** block lists the products of an Order, Quote or Opportunity, and **Turn into blocks** makes imported HTML editable.
+  - 1-click **Send test**, and 2-way sync with FairMailer Hosted Templates.
 - **Template import**: bring Salesforce Classic and Lightning email templates, or an HTML file exported from Mailchimp, into Studio as drafts. Merge fields are converted, and Studio lists what to replace by hand. Visualforce templates are not supported.
 - **Bulk Send from any Custom Object (`FairMailerBulkSend`)**: query up to 50,000 records on any Standard or Custom/Namespaced SObject (`npe01__OppPayment__c`, `GiftTransaction`, `Placement__c`, etc.), automatically filter email opt-outs, preview eligible recipients, and dispatch in 50:1 API batches.
-- **Custom Object (`FairMailer_Template__c`)**: stores visual design JSON, compiled email-safe HTML/Text, detected variables, and sync status.
+- **Custom Object (`FairMailer_Template__c`)**: stores visual design JSON, compiled email-safe HTML/Text, detected variables, empty-field rules, and sync status. `FairMailer_Template_Version__c` keeps the draft and earlier versions of each template.
 - **Salesforce Flow Action (`Send Transactional Email`)**: sends inline emails or synced FairMailer Hosted Templates (`templateSlug`), with bulkified SOQL record merge resolution (`recordId`, 1 query per SObjectType), 50-message `POST /v1/emails/batch` packing for multi-record runs, `variablesJson` overrides, `cc`/`bcc`, `scheduledAt`, `tagsJson`, exact per-record `Idempotency-Key`, and automatic `Queueable` overflow.
 - **Automatic Delivery & Bounce Sync (`FairMailerStatusSync`)**: 1-click **Refresh statuses** and optional **Refresh every hour** (`Schedulable` + `Queueable`) that updates `FairMailer_Activity__c` delivery/bounce states in bulk via `GET /v1/emails`, plus **Export issues to CSV** for hard-bounced paper follow-up.
 - **Encrypted key storage**: your FairMailer API key is stored encrypted in a Salesforce **External Credential** (`FairMailer`).
@@ -33,7 +38,7 @@
 
 ## Automation workspace
 
-Included in the released v1.6.1 Unlocked Package (`04tgK000000lIntQAE`) and the [source install](#install-from-source-via-salesforce-cli) (no Quotes prerequisite required).
+Included in the released v1.7.0 Unlocked Package (`04tgK000000mj7hQAA`) and the [source install](#install-from-source-via-salesforce-cli) (no Quotes prerequisite required).
 
 [![Starter automations in Email Templates](docs/automation-workspace.png)](https://fairmailer.com/integrations/salesforce#use-cases)
 
@@ -41,7 +46,7 @@ Included in the released v1.6.1 Unlocked Package (`04tgK000000lIntQAE`) and the 
 
 1. Open **FairMailer → Email Templates**. Choose **Brand** to set the company name, HTTPS logo, accent color and footer for new automation designs. This is shared across the org. Existing designs stay unchanged.
 2. Select a [starter workflow](https://fairmailer.com/integrations/salesforce#use-cases) or choose **Custom automation**. Check the object, recipient field, trigger, sender and unique template slug. For an invoice, map your billing address field, due date, status and optional amount to your own schema. For appointments choose a custom object, Event with a Contact, or ServiceAppointment where available. Use per-record HTTPS links from your scheduling provider for confirmation and rescheduling. Choose readable fields from the suggestions and check merge tokens after changing objects. The Opportunity starter uses the primary contact role. The quote example requires Quotes.
-3. Choose **Design the email**, review merge fields, preview with a controlled record and sync. Saving local edits returns a template to Local. Generated Flows skip unsynced templates and log `template_not_synced`. After syncing, return to **Automations** and choose **Continue**.
+3. Choose **Design the email**, review merge fields, preview with a controlled record and publish. Edits wait as a draft until you publish them, so running Flows keep sending the live version. Generated Flows skip unsynced templates and log `template_not_synced`. After syncing, return to **Automations** and choose **Continue**.
 4. Choose **Check Flow** or **Create draft in Salesforce**. The latter requires the admin connection below. Inspect and debug the draft in Flow Builder. Check the version and sending key in Studio before confirming **Activate Flow**. To stop future triggers, review the active version and choose **Deactivate Flow**. Review already scheduled actions separately. If a request times out, check the latest status first.
 5. Drafts skip null addresses. Lead, Contact and primary Opportunity recipients also check the standard email opt-out flag. Cases fall back to SuppliedEmail. In Flow Builder review other eligibility checks, existing auto-response rules and fault paths. Closing a Case includes ClosedDate in the event key. Review keys for other repeat events. Check any scheduled path after a date change or cancellation. Test with controlled records and a Test key before authorizing live delivery.
 
@@ -81,7 +86,7 @@ Choose the **native Salesforce** channel in **Email Templates → Sales follow-u
 
 1. In Salesforce Setup, configure an active **Email Service** for the Apex class `FairMailerUnsubscribe`. Enable a service address that accepts recipient mail, test it and monitor inbound processing. Grant the sending admin access to the relevant people, Campaign Members, EmailMessage records and Tasks. Enable Enhanced Email and ensure inbound replies are logged and readable by that admin.
 2. Populate **FairMailer opted-in email** on each Lead or Contact only after obtaining and recording consent for this purpose. Its value must match the recipient’s current address. An existing **Email Opt Out** overrides it. Keep consent evidence in your CRM. Do not populate this field from an unverified mailing list.
-3. Save local templates in Studio for the selected audience. Include a plain text version. Choose a source record, optionally filter by Campaign Member status and set a unique run name. Reusing that name on the same source skips already enrolled addresses. An optional second first-email design assigns recipients deterministically to A or B. Choose only day 0 for a newsletter. Add day 3 and day 7 for a drip campaign and day 14 for a call task.
+3. Publish templates in Studio for the selected audience. Without a FairMailer key, choose **Publish → Save it without FairMailer**. Include a plain text version. Choose a source record, optionally filter by Campaign Member status and set a unique run name. Reusing that name on the same source skips already enrolled addresses. An optional second first-email design assigns recipients deterministically to A or B. Choose only day 0 for a newsletter. Add day 3 and day 7 for a drip campaign and day 14 for a call task.
 4. Select an active unsubscribe service address and enter a sender footer with postal address. **Review audience** counts eligible people and test groups in pages of up to 200. Review all selected templates before confirming. Starting a run schedules immediate batch processing plus an hourly job for that user. Review subsequent groups separately. Disable the job in Scheduled Jobs when no longer needed, after stopping pending runs.
 5. Use **View performance** to inspect enrollment outcomes and Salesforce acceptances by group. Acceptance does not establish inbox delivery. **Stop run** stops up to 1,000 pending enrollments per confirmation. Repeat if more remain. Messages already submitted cannot be recalled.
 
@@ -110,7 +115,7 @@ Salesforce Lightning App ("FairMailer")
 
 ## Connect from Email Templates
 
-The guided setup is included in the v1.6.1 Unlocked Package below and in the current source.
+The guided setup is included in the v1.7.0 Unlocked Package below and in the current source.
 
 1. Open **App Launcher → FairMailer → Email Templates**. Choose **Explore templates** to start a Salesforce draft without connecting, or **Connect FairMailer** to configure sync.
 2. Open [API keys](https://fairmailer.com/dashboard/keys?integration=salesforce). Review **Salesforce**, **Test**, **Manage** before creating the key. Manage can change other workspace resources. Keep this credential restricted to approved users.
@@ -125,7 +130,7 @@ If key type, permission or domain verification is unavailable, the test dialog o
 
 - A [FairMailer](https://fairmailer.com) workspace with a verified sender domain for API simulations and live delivery. The special onboarding sender can deliver real mail and is excluded from simulations.
 - A Salesforce org (Enterprise, Unlimited, or Developer Edition) and the Salesforce CLI (`sf`).
-- A FairMailer API key from **Dashboard → API keys**:
+- A FairMailer API key from **Dashboard → API keys**, created for **FairMailer for Salesforce**. A key works only in the app it was made for, so Email API and HubSpot keys do not work here. This needs a FairMailer for Salesforce plan; an Email API plan does not cover it:
   - Use **`manage`** scope if you want to sync templates, import remote templates, and check domains/quota from the Email Template Studio.
   - Use **`send`** scope if you only run the Flow Action (`Send Transactional Email`) without template sync.
 
@@ -133,15 +138,15 @@ If key type, permission or domain verification is unavailable, the test dialog o
 
 ## 1-Click Install (Unlocked Package)
 
-Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000lIntQAE`, promoted 2GP Unlocked Package v1.6.1, upgradeable in place; no Quotes prerequisite required):
+Install directly into Salesforce with no Git checkout required (Package Version `04tgK000000mj7hQAA`, promoted 2GP Unlocked Package v1.7.0, upgradeable in place; no Quotes prerequisite required):
 
-- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000lIntQAE)**
-- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000lIntQAE)**
+- **[Install in Sandbox →](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000mj7hQAA)**
+- **[Install in Production / Developer Edition →](https://login.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000mj7hQAA)**
 
 Or install in one command with Salesforce CLI (no `git clone` needed):
 
 ```sh
-sf package install --package 04tgK000000lIntQAE --target-org my-org --wait 10
+sf package install --package 04tgK000000mj7hQAA --target-org my-org --wait 10
 ```
 
 After installation:
@@ -277,11 +282,13 @@ npm run typecheck:builder
 npm run test:builder
 npm run build:builder
 PW_CHANNEL=chrome npm run qa:studio
+node builder/qa/editor.mjs
 sf project deploy start -o my-qa -d force-app -l RunLocalTests -w 12
 npm run qa:flows -- my-qa
 ```
 
-The browser checks need Playwright (`npm install --no-save playwright` in this folder) and use a simulated Lightning bridge. Flow QA uses Python 3 to compare the XML against the Apex generator on the QA org. It does not exercise scheduled execution, Named Credential authentication or live delivery.
+The browser test requires Playwright (`npm install --no-save playwright` in this folder) and exercises the deployed bundle with a simulated Lightning bridge. Flow QA uses Python 3 to compare the XML against the Apex generator on the QA org before validation. Hosted product rendering is verified in the FairMailer API service (`cargo test --lib templates::`). Metadata validation checks the draft definitions. It does not exercise scheduled execution, Named Credential authentication or live delivery.
+
 
 ### Live Lightning checks
 
@@ -313,7 +320,7 @@ MIT — see [LICENSE](LICENSE). Salesforce is a trademark of Salesforce, Inc. Fa
   - **Starter:** `$99/org/mo` — 30,000 managed emails/mo, 48h SLA.
   - **Growth:** `$179/org/mo` — 100,000 managed emails/mo, 24h SLA.
   - **Scale:** `$349/org/mo` — 250,000 managed emails/mo, 8h SLA, S3 archiving & multi-org support.
-  - Separate [Developer Email API plans](https://fairmailer.com/email-api#pricing): Free `$0` (60 days from signup, DNS required, up to 10/day & 300/mo, 1-day logs), Starter `$15` (50k, 7d logs), Growth `$39` (150k, 14d logs), Scale `$89` (300k, 30d logs).
+  - Separate [Developer Email API plans](https://fairmailer.com/email-api#pricing): Free `$0` (60 days from signup, DNS required, up to 10/day & 300/mo, 1-day logs), Starter `$15` (10k, 7d logs), Growth `$39` (50k, 14d logs), Scale `$89` (200k, 30d logs).
 - **Key guides & free no-signup tools:** [Quote PDF from Flow](https://fairmailer.com/integrations/salesforce/send-quote-pdf) · [MassMailer Comparison](https://fairmailer.com/compare/massmailer) · [DNS / SPF / DMARC Checker](https://fairmailer.com/tools/dns-check) · [Salesforce SPF Generator](https://fairmailer.com/tools/spf-generator) · [Email Cost Calculator](https://fairmailer.com/tools/email-cost-calculator) · [llms-full.txt](https://fairmailer.com/llms-full.txt) · [Atom feed](https://fairmailer.com/feed.xml)
 - **Parent brand:** Part of [Solutions for CRM](https://solutionsforcrm.com/fairmailer).
 - **Scope & Compliance:** For **transactional & operational CRM email**. Marketing campaigns need separate approval and recorded opt-in. Cold outreach is prohibited. FairMailer does **not** hold HIPAA BAA, PCI DSS, FINRA 4511 WORM, HECVAT, or SOC 2 Type II certifications today. See [SECURITY.md](SECURITY.md) and [fairmailer.com/policies](https://fairmailer.com/policies).

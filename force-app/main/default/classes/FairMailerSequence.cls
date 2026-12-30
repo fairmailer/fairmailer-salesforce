@@ -172,6 +172,7 @@ global with sharing class FairMailerSequence {
     }
     public static String mergeFields(String body,Map<String,Object> data,Boolean html) {
         if(body==null) return '';
+        body=body.replace(FairMailerDesign.ITEMS_MARK,'');
         Matcher tokens=Pattern.compile('[{]{2,3}\\s*([a-zA-Z0-9_.-]+)\\s*[}]{2,3}').matcher(body);
         Integer pos=0;
         List<String> parts=new List<String>();
@@ -187,12 +188,13 @@ global with sharing class FairMailerSequence {
         return String.join(parts,'');
     }
     private static Messaging.SingleEmailMessage compose(FairMailer_Sequence__c entry,Plan p,Id who,Id templateId) {
-        FairMailer_Template__c tpl=[SELECT Id,Subject__c,HTML_Body__c,Text_Body__c,Variables_JSON__c,Target_Object__c,LastModifiedDate
+        FairMailer_Template__c tpl=[SELECT Id,Subject__c,HTML_Body__c,Text_Body__c,Variables_JSON__c,Fields_JSON__c,Target_Object__c,LastModifiedDate
             FROM FairMailer_Template__c WHERE Id=:templateId WITH USER_MODE];
         check(tpl.Target_Object__c==p.audience && tpl.LastModifiedDate.getTime()<=p.approvedAt,'Template changed');
         List<String> vars=String.isBlank(tpl.Variables_JSON__c)?new List<String>():
             (List<String>)JSON.deserialize(tpl.Variables_JSON__c,List<String>.class);
         Map<String,Object> data=FairMailerSchemaService.resolveRecordVariables(who,vars);
+        check(FairMailerDesign.fillEmpty(data,tpl.Fields_JSON__c)==null,'Missing merge field');
         String subject=mergeFields(tpl.Subject__c,data,false);
         check(!subject.contains('\r') && !subject.contains('\n') && subject.length()<=255,'Check subject');
         check(String.isNotBlank(tpl.Text_Body__c),'Add plain text');

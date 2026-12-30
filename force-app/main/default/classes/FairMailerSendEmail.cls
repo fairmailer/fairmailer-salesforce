@@ -172,6 +172,12 @@ public with sharing class FairMailerSendEmail {
         return req != null && String.isBlank(req.caseReplyTo);
     }
 
+    /** A design with a product list always gets the record's products. */
+    private static void addItems(Request req, TemplateIndex templates) {
+        if (req == null || String.isBlank(req.templateSlug) || String.isBlank(req.recordId)) return;
+        if (FairMailerDesign.listsItems(templates.fields.get(req.templateSlug.trim().toLowerCase()))) req.includeItems = true;
+    }
+
     private static Boolean needsEnrichment(Request req) {
         return req != null && (
             req.latestQuotePdf == true
@@ -224,6 +230,7 @@ public with sharing class FairMailerSendEmail {
         for (Integer pos = 0; pos < indices.size(); pos++) {
             Integer idx = indices[pos];
             Request req = requests[idx];
+            addItems(req, templates);
             Boolean enrich = needsEnrichment(req);
             if (!canCallout(started)) {
                 deferPending(chunkIndices, requests, results, later);
@@ -398,6 +405,7 @@ public with sharing class FairMailerSendEmail {
         Map<String,FairMailer_Template__c> designs=new Map<String,FairMailer_Template__c>();
         Map<String, List<String>> variables = new Map<String, List<String>>();
         Map<String, String> syncedObjects = new Map<String, String>();
+        Map<String, String> fields = new Map<String, String>();
         String orgEin;
     }
 
@@ -414,7 +422,7 @@ public with sharing class FairMailerSendEmail {
         }
         Set<String> slugs = new Set<String>();
         for (Request req : requests) {
-            if (req != null && String.isNotBlank(req.templateSlug) && String.isNotBlank(req.recordId)) {
+            if (req != null && String.isNotBlank(req.templateSlug)) {
                 slugs.add(req.templateSlug.trim().toLowerCase());
             }
         }
@@ -430,12 +438,13 @@ public with sharing class FairMailerSendEmail {
             result.designs.put(tpl.Slug__c.toLowerCase(),tpl);
         Boolean needsOrgEin = false;
         for (FairMailer_Template__c tpl : [
-            SELECT Slug__c, Variables_JSON__c, Sync_Status__c, Target_Object__c
+            SELECT Slug__c, Variables_JSON__c, Fields_JSON__c, Sync_Status__c, Target_Object__c
             FROM FairMailer_Template__c
             WHERE Slug__c IN :slugs
         ]) {
             if (tpl.Sync_Status__c == 'Synced')
                 result.syncedObjects.put(tpl.Slug__c.toLowerCase(), tpl.Target_Object__c);
+            result.fields.put(tpl.Slug__c.toLowerCase(), tpl.Fields_JSON__c);
             if (String.isBlank(tpl.Variables_JSON__c)) continue;
             try {
                 Object parsed = JSON.deserializeUntyped(tpl.Variables_JSON__c);
@@ -617,6 +626,11 @@ public with sharing class FairMailerSendEmail {
                 }
             }
 
+            String empty = FairMailerDesign.fillEmpty(mergedVars, templates.fields.get(slug));
+            if (empty != null) {
+                out.errorResult = failed(result, 'missing_variable', 'This email needs ' + empty + ', which is empty.', false);
+                return out;
+            }
             if (!mergedVars.isEmpty()) {
                 message.put('variables', mergedVars);
             }
@@ -700,6 +714,7 @@ public with sharing class FairMailerSendEmail {
         TemplateIndex templates,
         Map<Id, Map<String, Object>> preResolved
     ) {
+        addItems(request, templates);
         PreparedMessage prepared = prepareMessage(request, templates, preResolved, true);
         if (prepared.errorResult != null) {
             return prepared.errorResult;

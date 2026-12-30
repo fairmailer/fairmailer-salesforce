@@ -2615,26 +2615,55 @@ body {
 .fm-shell .fm-btn.is-value {
   padding: 0 10px;
 }
-.fm-device {
+.fm-shell .fm-preview-bar p {
+  color: var(--text-2);
+}
+.fm-devices {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  width: 100%;
+  justify-content: center;
+  gap: 32px;
   min-height: 0;
-  margin: 0 auto;
+}
+.fm-device {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   border-radius: 16px;
   background: #fff;
   box-shadow: var(--sheet);
 }
 .fm-device.is-phone {
+  flex: 0 0 375px;
   max-height: 760px;
   border-radius: 28px;
 }
-.fm-shell .fm-device-subject {
+.fm-device-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   padding: 14px 24px;
   border-bottom: 1px solid var(--line);
+}
+.fm-device-head b {
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.fm-device-head small {
+  color: var(--text-2);
+}
+.fm-preview.is-dark .fm-device {
+  background: #1b1f27;
+  color: #f1f4f8;
+}
+.fm-preview.is-dark .fm-device-head {
+  border-color: #343b47;
+}
+.fm-preview.is-dark .fm-device-head small {
+  color: #b3bdcc;
 }
 .fm-device iframe {
   flex: 1;
@@ -2671,6 +2700,67 @@ body {
   color: var(--bad);
   font-weight: 600;
 }
+.fm-shell .fm-items-note {
+  color: #4a5b78;
+  font-size: 12px;
+}
+.fm-brand-look {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.fm-rule-row {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.fm-shell .fm-field input:disabled {
+  background: var(--well);
+}
+.fm-shell input[readonly] {
+  background: var(--well);
+}
+.fm-shell .fm-checks-title {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fm-checks,
+.fm-versions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fm-checks li,
+.fm-versions li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fm-checks li:last-child,
+.fm-versions li:last-child {
+  border-bottom: 0;
+}
+.fm-checks li > span,
+.fm-versions li > span {
+  flex: 1;
+  min-width: 0;
+}
+.fm-checks svg {
+  flex: none;
+  color: #047857;
+}
+.fm-checks .is-open svg {
+  color: var(--bad);
+}
+.fm-versions small {
+  display: block;
+  color: var(--text-2);
+}
 .fm-code-head > .fm-btn {
   margin-left: auto;
 }
@@ -2694,6 +2784,12 @@ body {
 
 /* Smaller windows: Lightning often leaves less room than the browser */
 @media (max-width: 1100px) {
+  .fm-devices {
+    gap: 20px;
+  }
+  .fm-device.is-phone {
+    flex-basis: 340px;
+  }
   .fm-header {
     gap: 4px 20px;
   }
@@ -2730,11 +2826,25 @@ body {
   .fm-log-actions .is-outline {
     margin: 0 0 0 14px;
   }
-  .fm-topbar .fm-status {
-    display: none;
-  }
 }
 @media (max-width: 860px) {
+  .fm-preview {
+    overflow-y: auto;
+  }
+  .fm-devices {
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+  }
+  .fm-device,
+  .fm-device.is-phone {
+    flex: none;
+    width: 100%;
+    height: 620px;
+  }
+  .fm-device.is-phone {
+    max-width: 375px;
+  }
   .fm-auto,
   .fm-brand,
   .fm-split,

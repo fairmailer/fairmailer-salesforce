@@ -223,6 +223,7 @@ private class FairMailerBulkAndSyncTest {
         MockApi mock = new MockApi();
         Test.setMock(HttpCalloutMock.class, mock);
         Test.startTest();
+        FairMailerStatusSync.stopHourly(); // The org may already run it.
         Map<String, Object> beforeSched = FairMailerStatusSync.scheduleStatus();
         System.assertEquals(false, beforeSched.get('scheduled'));
         Map<String, Object> afterSched = FairMailerStatusSync.scheduleHourly();

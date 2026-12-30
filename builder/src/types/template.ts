@@ -10,6 +10,7 @@ export type BlockType =
   | 'divider'
   | 'spacer'
   | 'html'
+  | 'items'
   | 'footer';
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -139,6 +140,11 @@ export interface FooterBlock extends BaseBlock {
   color: string;
 }
 
+/** The products on an Order, Quote or Opportunity. FairMailer fills in the rows when it sends. */
+export interface ItemsBlock extends BaseBlock {
+  type: 'items';
+}
+
 export type ColumnChildBlock =
   | HeadingBlock
   | TextBlock
@@ -169,12 +175,23 @@ export type EmailBlock =
   | DividerBlock
   | SpacerBlock
   | HtmlBlock
+  | ItemsBlock
   | FooterBlock;
 
 export interface EmailDocument {
   version: 1;
   theme: EmailTheme;
   blocks: EmailBlock[];
+  /** What to send when a Salesforce field is empty, by field path. */
+  fields?: Record<string, FieldRule>;
+  /** Present when someone wrote their own plain text. */
+  customText?: string;
+}
+
+export interface FieldRule {
+  fallback?: string;
+  /** Without a value, the email is not sent. */
+  required?: boolean;
 }
 
 export type SyncStatus = 'Local' | 'Synced' | 'Error';
@@ -194,6 +211,28 @@ export interface TemplateRecord {
   lastSyncedAt?: string;
   lastSyncError?: string;
   lastModifiedDate?: string;
+  /** Published or saved for sending, so edits are kept apart until the next publish. */
+  released?: boolean;
+  hasDraft?: boolean;
+  /** Set when FairMailer refused the new version and the published one stayed. */
+  publishError?: string;
+}
+
+export interface TemplateContent {
+  name: string;
+  subject: string;
+  preheader: string;
+  targetObject: string;
+  designJson: string;
+}
+export interface TemplateVersion {
+  id: string;
+  savedAt: string;
+  savedBy: string;
+}
+export interface TemplateHistory {
+  draft: TemplateContent | null;
+  versions: TemplateVersion[];
 }
 
 export interface SObjectOption {
@@ -233,7 +272,7 @@ export interface ConnectionInfo {
   keyScope?: string;
   domainsChecked?: boolean;
   statusCode?: number;
-  issue?: 'invalid' | 'access' | 'credential' | 'unavailable';
+  issue?: 'invalid' | 'wrong_app' | 'plan' | 'access' | 'credential' | 'unavailable';
   /** Setup page that gives this user access to the saved key. Present only while they lack it. */
   accessUrl?: string | null;
 }
@@ -381,6 +420,9 @@ export interface SaveTemplateInput {
   text: string;
   variables: string[];
   syncToFairMailer: boolean;
+  fields?: Record<string, FieldRule>;
+  /** Autosave. Never changes an email that is already in use. */
+  draft?: boolean;
 }
 
 export interface SendTestEmailInput {

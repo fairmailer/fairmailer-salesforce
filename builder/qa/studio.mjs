@@ -648,7 +648,7 @@ try {
   await bulk.getByRole('button',{name:'Go to templates'}).waitFor();
   assert(await bulk.getByRole('combobox', {name:'Email template',exact:true}).isDisabled());
   await button('Preview recipients').click();
-  await bulk.getByText('Choose a synced template before sending.').waitFor();
+  await bulk.getByText('Choose a live template before sending.').waitFor();
   assert(await bulkSendBtn.isDisabled());
   assert.deepEqual(errors, []);
   console.log('Studio passed 10s-magic, sender prefill, draft, stale review, activation, rollback, activity links, brand kit, retry, sequence, large run, saved audience, delivery health, import and next step checks.');

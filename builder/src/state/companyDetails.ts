@@ -3,7 +3,7 @@ import type { EmailDocument } from '../types/template';
 export const SAMPLE_ADDRESS = '100 Market Street, San Francisco, CA 94105';
 export const SAMPLE_SITE = 'https://example.com';
 const SAMPLE_CONTACT = 'mailto:support@example.com';
-const SAMPLE_LINK = /^(https?:\/\/|mailto:[^?]*@)([\w-]+\.)*example\.(com|org)(?![\w.-])/i;
+export const SAMPLE_LINK = /^(https?:\/\/|mailto:[^?]*@)([\w-]+\.)*example\.(com|org)(?![\w.-])/i;
 const MAILBOXES = /^(gmail|googlemail|outlook|hotmail|live|yahoo|icloud|me|aol|proton|protonmail|gmx)\./i;
 
 export interface Company {
@@ -46,19 +46,4 @@ export function fillCompany(doc: EmailDocument, company: Company): EmailDocument
       return b;
     }),
   };
-}
-
-/** What still needs the sender's own details before this email goes out. */
-export function unfinished(doc: EmailDocument): string[] {
-  const out: string[] = [];
-  const blocks = doc.blocks.flatMap((b) => (b.type === 'columns' ? [...b.leftBlocks, ...b.rightBlocks] : [b]));
-  for (const b of blocks) {
-    if (b.type === 'button' && SAMPLE_LINK.test(b.url)) out.push(`The “${b.label}” button still opens a sample link.`);
-    if (b.type === 'image' && SAMPLE_LINK.test(b.href)) out.push('A picture still opens a sample link.');
-    if (b.type !== 'footer') continue;
-    if (b.linkLabel && SAMPLE_LINK.test(b.linkUrl)) out.push(`“${b.linkLabel}” in the footer still opens a sample link.`);
-    if (!b.address.trim() || b.address === SAMPLE_ADDRESS)
-      out.push('The footer has no postal address. Marketing emails need one.');
-  }
-  return out;
 }

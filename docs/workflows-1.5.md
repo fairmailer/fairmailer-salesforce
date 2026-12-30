@@ -1,6 +1,6 @@
 # FairMailer 1.5 sandbox walkthrough
 
-Install [the current version in a sandbox](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000lIntQAE). Assign FairMailer Admin to the evaluator, review field access and connect a test key for transactional checks. Salesforce native sequences can still deliver real mail, so use only controlled addresses.
+Install [the current version in a sandbox](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tgK000000mj7hQAA). Assign FairMailer Admin to the evaluator, review field access and connect a test key for transactional checks. Salesforce native sequences can still deliver real mail, so use only controlled addresses.
 
 ## Choose the right channel
 

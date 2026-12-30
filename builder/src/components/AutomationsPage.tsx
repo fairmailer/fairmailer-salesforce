@@ -539,7 +539,7 @@ export function AutomationsPage({
               <p>
                 {saved && !synced
                   ? saved.targetObject === r.object
-                    ? 'Save and sync this template before you activate the Flow.'
+                    ? 'Publish this template before you activate the Flow.'
                     : `This template is for ${saved.targetObject || 'no object'}. Use another template ID for ${r.object}.`
                   : 'Nothing sends until the Flow is active in Salesforce.'}
               </p>
@@ -611,7 +611,7 @@ export function AutomationsPage({
                         : 'I reviewed and tested this version in Flow Builder, and I allow it to send automatically.'}
                     </label>
                   )}
-                  {!running && !synced && <p>Sync a template for {r.object} before you activate it.</p>}
+                  {!running && !synced && <p>Publish a template for {r.object} before you activate it.</p>}
                 </>
               )}
 

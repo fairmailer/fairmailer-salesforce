@@ -181,11 +181,15 @@ export function ConnectionChecks({ info }: { info: ConnectionInfo | null }) {
       'API key',
       info?.connected
         ? 'Accepted'
-        : info?.issue === 'access'
-          ? 'Send only or restricted'
-          : info?.issue === 'invalid'
-            ? 'Rejected'
-            : 'Not verified',
+        : info?.issue === 'wrong_app'
+          ? 'Made for another app'
+          : info?.issue === 'plan'
+            ? 'Needs a Salesforce plan'
+            : info?.issue === 'access'
+              ? 'Send only or restricted'
+              : info?.issue === 'invalid'
+                ? 'Rejected'
+                : 'Not verified',
       info?.connected,
     ],
     [

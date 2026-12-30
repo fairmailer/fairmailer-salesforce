@@ -54,6 +54,7 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions><editable>false</editable><field>FairMailer_Template__c.HTML_Body__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>FairMailer_Template__c.Fields_JSON__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.ExtraClicks__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.LinkMap__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>FairMailer_Activity__c.ClickHash__c</field><readable>true</readable></fieldPermissions>

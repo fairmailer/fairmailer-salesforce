@@ -1,0 +1,100 @@
+// Publish a new QA template from Lightning to the connected FairMailer account, then check that edits stay a draft.
+// Sends no email. Leaves the template "Studio QA <time>" for the caller to remove.
+// node builder/qa/live-publish.mjs ORG [SCREENSHOT_PREFIX]
+import { execFileSync } from 'node:child_process';
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const [org, shots] = process.argv.slice(2);
+assert(org, 'Provide an org alias.');
+const sf = (...args) =>
+  JSON.parse(execFileSync('sf', [...args, '-o', org, '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })).result;
+const name = `Studio QA ${Date.now()}`;
+const slug = name.toLowerCase().replaceAll(' ', '-');
+const read = () => {
+  const [row] = sf('data', 'query', '-q', `SELECT Id,HTML_Body__c,Text_Body__c,Fields_JSON__c,Sync_Status__c,Last_Sync_Error__c,LastModifiedDate FROM FairMailer_Template__c WHERE Slug__c='${slug}'`).records;
+  const copies = row && sf('data', 'query', '-q', `SELECT Kind__c FROM FairMailer_Template_Version__c WHERE Template__c='${row.Id}'`).records.map((r) => r.Kind__c).sort();
+  return { ...row, copies };
+};
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome' });
+let step = 'opening Lightning';
+let page;
+try {
+  page = await browser.newPage({ viewport: { width: 1500, height: 940 } });
+  page.setDefaultTimeout(30000);
+  await page.goto(sf('org', 'open', '--url-only', '--path', '/lightning/n/FairMailer_Templates').url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  const frame = page.frameLocator('iframe[title="FairMailer Email Template Studio"]').first();
+  const button = (label) => frame.getByRole('button', { name: label, exact: true });
+  const status = (text) => frame.locator('.fm-topbar .fm-status', { hasText: text }).waitFor();
+  const shot = async (label) => shots && page.screenshot({ path: `${shots}-${label}.png` });
+  await button('New template').first().click({ timeout: 60000 });
+  await shot('start');
+  step = 'creating a draft';
+  await frame.locator('[data-starter-id="blank"]').last().click();
+  await frame.getByRole('textbox', { name: 'Template name' }).first().fill(name);
+  await status(/^Draft$/);
+  let row = read();
+  assert.equal(row.Sync_Status__c, 'Local');
+  assert(!row.Text_Body__c, 'A draft must not be sendable');
+  step = 'setting a fallback';
+  await button('Data').click();
+  await frame.locator('.fm-rule-row').first().getByRole('textbox').fill('there');
+  await button('Preview').click();
+  await button('Missing values').click();
+  await frame.frameLocator('iframe[title="Desktop preview"]').getByText('Hello there').first().waitFor();
+  await shot('preview');
+  await button('Edit').click();
+  await status(/^Draft$/);
+  step = 'publishing';
+  await button('Publish').click();
+  const dialog = frame.getByRole('dialog');
+  await dialog.getByRole('button', { name: /^Publish/ }).waitFor();
+  await shot('review');
+  await dialog.getByRole('button', { name: /^Publish/ }).click();
+  await status(/^Live$/);
+  row = read();
+  assert.equal(row.Sync_Status__c, 'Synced', row.Last_Sync_Error__c);
+  assert.match(row.Fields_JSON__c, /"fallback":"there"/);
+  assert.deepEqual(row.copies, ['Version']);
+  step = 'editing the live email';
+  const heading = frame.locator('[data-block-id^="heading"]').first();
+  await heading.locator('.fm-block-body').click();
+  await heading.getByRole('textbox').press('End');
+  await heading.getByRole('textbox').pressSequentially(' second');
+  await status('Saving');
+  await status('Live, edited');
+  await shot('edited');
+  let next = read();
+  assert.equal(next.HTML_Body__c, row.HTML_Body__c, 'The draft changed the live email');
+  assert.equal(next.LastModifiedDate, row.LastModifiedDate);
+  assert.deepEqual(next.copies, ['Draft', 'Version']);
+  step = 'publishing again';
+  await button('Publish').click();
+  await dialog.getByRole('button', { name: /^Publish/ }).click();
+  await status(/^Live$/);
+  next = read();
+  assert.match(next.HTML_Body__c, / second/);
+  assert.deepEqual(next.copies, ['Version', 'Version']);
+  step = 'opening the earlier version';
+  await button('More actions').click();
+  await frame.getByRole('menuitem', { name: 'Version history' }).click();
+  await dialog.getByRole('button', { name: 'Open as draft' }).last().waitFor();
+  await shot('history');
+  await dialog.getByRole('button', { name: 'Open as draft' }).last().click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.doesNotMatch(await heading.innerText(), /second/);
+  await status('Live, edited');
+  step = 'discarding the draft';
+  await button('More actions').click();
+  await frame.getByRole('menuitem', { name: 'Discard changes' }).click();
+  await dialog.getByRole('button', { name: 'Discard changes' }).click();
+  await status(/^Live$/);
+  await heading.getByText('second').waitFor();
+  assert.deepEqual(read().copies, ['Version', 'Version']);
+  console.log(`Publish, draft, versions and discard passed in Lightning. Template: ${slug} (${next.Id})`);
+} catch (e) {
+  if (shots) await page?.screenshot({ path: `${shots}-failed.png` }).catch(() => {});
+  console.error(`Failed while ${step}: ${e.message.replace(/https:\S+/g, '…').slice(0, 500)}. Template: ${slug}`);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

@@ -1,4 +1,4 @@
-// Read-only check against a QA org with the PreviewControl fixture Lead.
+// Check a QA org with the PreviewControl fixture Lead. Saves one template draft and sends nothing.
 // Do not print the CLI frontdoor URL, trace browser requests or persist the browser profile.
 import { execFileSync } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -71,14 +71,30 @@ try {
   await button(/FairMailerQA PreviewControl/).click();
   for (const mode of ['Desktop', 'Phone']) {
     step = 'checking merged ' + mode + ' content';
-    await button(mode).click();
     await frame
       .frameLocator('iframe[title="' + mode + ' preview"]')
       .getByText(/Hello FairMailerQA,/)
       .first()
       .waitFor();
   }
-  console.log('Salesforce Lightning, Studio bridge, Lead lookup and desktop/mobile merge preview passed.');
+  step = 'saving a draft';
+  await frame.getByRole('button', { name: 'Edit', exact: true }).click();
+  const heading = frame.locator('[data-block-id]').filter({ hasText: /Hello|First name/ }).first();
+  await heading.locator('.fm-block-body').click();
+  await heading.getByRole('textbox').press('End');
+  await heading.getByRole('textbox').pressSequentially(' QA');
+  await frame.locator('.fm-topbar .fm-status', { hasText: 'Saving' }).waitFor();
+  await frame.locator('.fm-topbar .fm-status', { hasText: /^(Draft|Salesforce only, edited)$/ }).waitFor();
+  step = 'reading versions';
+  await button('More actions').click();
+  await frame.getByRole('menuitem', { name: 'Version history' }).click();
+  await frame.getByText(/Versions appear here|Open as draft/).first().waitFor();
+  await button('Close').click();
+  step = 'opening the review';
+  await frame.getByRole('button', { name: 'Publish', exact: true }).click();
+  await frame.getByRole('dialog').getByText(/to look at|Ready to send/).waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '-live.png' });
+  console.log('Salesforce Lightning, Studio bridge, Lead lookup and side by side merge preview passed.');
 } catch (e) {
   for (const frame of page?.frames() || []) {
     const content = await frame

@@ -12,6 +12,7 @@ import {
   PanelTop,
   RectangleHorizontal,
   ScanText,
+  ShoppingCart,
   Table2,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,13 +32,14 @@ export const PALETTE_ITEMS: PaletteItem[] = [
   { type: 'keyValue', label: 'Table', icon: Table2 },
   { type: 'callout', label: 'Callout', icon: ScanText },
   { type: 'columns', label: 'Columns', icon: Columns2 },
+  { type: 'items', label: 'Products', icon: ShoppingCart },
   { type: 'header', label: 'Header', icon: PanelTop },
   { type: 'footer', label: 'Footer', icon: PanelBottom },
   { type: 'divider', label: 'Divider', icon: Minus },
   { type: 'spacer', label: 'Spacer', icon: MoveVertical },
   { type: 'html', label: 'HTML', icon: Code2 },
 ];
-const COMMON = 7;
+const COMMON = 8;
 
 export const blockLabel = (type: BlockType) => PALETTE_ITEMS.find((i) => i.type === type)?.label ?? type;
 

@@ -11,6 +11,7 @@ import type {
   EmailDocument,
   EmailTheme,
 } from '../types/template';
+import { ITEMS_MARK, showItems } from '../compiler/compileEmail';
 import { PALETTE_ITEMS, blockLabel } from './BlocksPalette';
 import { TokenField, TokenText } from './TokenField';
 import { usePopover } from './ui';
@@ -131,7 +132,7 @@ function renderBlockPreview(block: EmailBlock, theme: EmailTheme, editor?: React
               fontWeight: 600,
             }}
           >
-            {block.label ? txt(block.label) : 'Button'}
+            {editor ?? (block.label ? txt(block.label) : 'Button')}
           </span>
         </div>
       );
@@ -250,7 +251,7 @@ function renderBlockPreview(block: EmailBlock, theme: EmailTheme, editor?: React
                   : { fontSize: 14, lineHeight: 1.55, color: theme.textColor, whiteSpace: 'pre-wrap' }
               }
             >
-              {block.tone === 'code' ? txt(block.body) : rich(block.body)}
+              {editor ?? (block.tone === 'code' ? txt(block.body) : rich(block.body))}
             </div>
           </div>
         </div>
@@ -275,6 +276,13 @@ function renderBlockPreview(block: EmailBlock, theme: EmailTheme, editor?: React
           }}
         >
           {block.height >= 20 && `${block.height}px`}
+        </div>
+      );
+    case 'items':
+      return (
+        <div style={style}>
+          <div dangerouslySetInnerHTML={{ __html: showItems(ITEMS_MARK) }} />
+          <p className="fm-items-note">Example rows. Each email lists the products on its own record.</p>
         </div>
       );
     case 'html':
@@ -401,16 +409,23 @@ function SortableBlock({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: block.id });
   const isSelected = selected?.blockId === block.id && !selected.childId;
   const label = blockLabel(block.type);
-  const writable = block.type === 'heading' || block.type === 'text';
+  const written =
+    block.type === 'heading' || block.type === 'text'
+      ? block.text
+      : block.type === 'button'
+        ? block.label
+        : block.type === 'callout'
+          ? block.body
+          : undefined;
 
   const editor =
-    writing && writable ? (
+    writing && written !== undefined ? (
       <TokenField
         className="fm-inline"
         label={label}
         autoFocus
-        multiline={block.type === 'text'}
-        value={block.text}
+        multiline={block.type === 'text' || block.type === 'callout'}
+        value={written}
         onChange={(text) => onInlineTextUpdate(block.id, text)}
         onDone={() => setWriting(false)}
       />
@@ -427,13 +442,13 @@ function SortableBlock({
       onClick={(e) => {
         e.stopPropagation();
         onSelect({ blockId: block.id });
+        if (written !== undefined) setWriting(true);
       }}
-      onDoubleClick={() => writable && setWriting(true)}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
         e.preventDefault();
         onSelect({ blockId: block.id });
-        if (writable) setWriting(true);
+        if (written !== undefined) setWriting(true);
       }}
     >
       <button type="button" className="fm-grip" title="Drag to reorder" {...attributes} {...listeners} aria-label={`Reorder ${label}`}>

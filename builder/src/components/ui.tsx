@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, MoreHorizontal, X } from 'lucide-react';
-import { applySampleValues, extractVariables } from '../compiler/compileEmail';
+import { applySampleValues, extractVariables, showItems } from '../compiler/compileEmail';
 import { exampleValues } from '../data/fieldLabels';
 import type { SyncStatus } from '../types/template';
 
@@ -199,23 +199,38 @@ export function ConfirmDialog({ ask, onClose }: { ask: Confirmation; onClose: ()
   );
 }
 
-const STATUS: Record<SyncStatus, string> = { Synced: 'Synced', Local: 'Draft', Error: 'Sync failed' };
+const STATUS: Record<SyncStatus, string> = { Synced: 'Live', Local: 'Draft', Error: 'Publish failed' };
 export const statusLabel = (s: SyncStatus) => STATUS[s];
 
-export function Status({ status, dirty }: { status: SyncStatus; dirty?: boolean }) {
-  const kind = dirty ? 'draft' : status === 'Synced' ? 'synced' : status === 'Error' ? 'error' : 'draft';
+/** `released` and `hasDraft` tell a first draft from edits that wait beside an email already in use. */
+export function Status({
+  status,
+  released,
+  hasDraft,
+  save,
+}: {
+  status: SyncStatus;
+  released?: boolean;
+  hasDraft?: boolean;
+  save?: SaveState;
+}) {
+  const base = status === 'Local' && released ? 'Salesforce only' : STATUS[status];
+  const text =
+    save === 'saving' ? 'Saving…' : save === 'failed' ? 'Could not save' : hasDraft && released ? `${base}, edited` : base;
+  const kind = save === 'failed' || status === 'Error' ? 'error' : status === 'Synced' && !hasDraft ? 'synced' : 'draft';
   return (
-    <span className={`fm-status is-${kind}`}>
+    <span className={`fm-status is-${kind}`} role={save ? 'status' : undefined}>
       <i />
-      {dirty ? 'Unsaved changes' : STATUS[status]}
+      {text}
     </span>
   );
 }
+export type SaveState = 'saved' | 'saving' | 'failed';
 
 /** The real email, scaled down. Sandboxed, inert and filled with example values. */
 export function EmailThumb({ html, title, lazy }: { html: string; title: string; lazy?: boolean }) {
   const doc = useMemo(() => {
-    const filled = applySampleValues(html, exampleValues(extractVariables(html)), true);
+    const filled = applySampleValues(showItems(html), exampleValues(extractVariables(html)), true);
     const reset =
       '<style>html{overflow:hidden}body,body>table{background:#fff!important}' +
       'body>table>tbody>tr>td{padding:0!important}.fm-container{border:0!important}</style>';

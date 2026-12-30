@@ -25,13 +25,14 @@ describe('Studio onboarding', () => {
     expect(html).not.toContain('{{Order.');
   });
   it('does not show provider exception text', () => {
-    for (const issue of ['invalid', 'access', 'credential', 'unavailable'] as const) {
+    for (const issue of ['invalid', 'wrong_app', 'plan', 'access', 'credential', 'unavailable'] as const) {
       expect(guidance({ connected: false, domains: [], issue, error: 'raw exception' })).not.toContain(
         'raw exception',
       );
     }
     expect(guidance({ connected: false, domains: [], issue: 'access', needsManageScope: true, statusCode: 403 }))
       .toContain('Send-only');
+    expect(guidance({ connected: false, domains: [], issue: 'wrong_app', statusCode: 403 })).toContain('another app');
   });
   it('shows calm inviting copy on first-run credential state', () => {
     const msg = guidance({ connected: false, domains: [], issue: 'credential' }, true);

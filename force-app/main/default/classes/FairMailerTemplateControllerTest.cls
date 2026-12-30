@@ -5,6 +5,7 @@ private class FairMailerTemplateControllerTest {
         public Integer postTemplateStatus = 200;
         public Integer patchTemplateStatus = 200;
         public Integer usageStatus = 200;
+        public String usageCode = 'forbidden';
 
         public HttpResponse respond(HttpRequest req) {
             seen.add(req);
@@ -17,7 +18,7 @@ private class FairMailerTemplateControllerTest {
                 res.setBody(
                     usageStatus == 200
                         ? '{"key_kind":"test","key_scope":"manage","plan":"Indie","remaining":14900,"limit":15000}'
-                        : '{"error":{"code":"forbidden","message":"manage scope required"}}'
+                        : '{"error":{"code":"' + usageCode + '","message":"manage scope required"}}'
                 );
                 return res;
             }
@@ -274,6 +275,22 @@ private class FairMailerTemplateControllerTest {
     }
 
     @IsTest
+    static void namesAKeyMadeForAnotherApp() {
+        MockRouter mock = new MockRouter();
+        mock.usageStatus = 403;
+        mock.usageCode = 'wrong_app';
+        Test.setMock(HttpCalloutMock.class, mock);
+        Test.startTest();
+        Map<String, Object> other = FairMailerTemplateController.checkConnection();
+        mock.usageCode = 'app_plan_required';
+        Map<String, Object> plan = FairMailerTemplateController.checkConnection();
+        Test.stopTest();
+        System.assertEquals('wrong_app', other.get('issue'));
+        System.assertEquals(false, other.get('needsManageScope'));
+        System.assertEquals('plan', plan.get('issue'));
+    }
+
+    @IsTest
     static void importsRemoteTemplates() {
         MockRouter mock = new MockRouter();
         Test.setMock(HttpCalloutMock.class, mock);
@@ -353,5 +370,183 @@ private class FairMailerTemplateControllerTest {
         Map<String, Object> sent = (Map<String, Object>) JSON.deserializeUntyped(mock.seen[0].getBody());
         System.assertEquals('onboarding@fairmailer.com', sent.get('from'));
         System.assertEquals(UserInfo.getUserEmail(), sent.get('to'));
+    }
+
+    private static Map<String, Object> receipt(String subject) {
+        return new Map<String, Object>{
+            'name' => 'Receipt', 'slug' => 'receipt', 'subject' => subject, 'preheader' => '',
+            'targetObject' => 'Contact', 'designJson' => '{"version":1,"blocks":[],"mark":"' + subject + '"}',
+            'html' => '<p>Hi {{Contact.FirstName}}</p>', 'text' => 'Hi {{Contact.FirstName}}',
+            'variables' => new List<String>{ 'Contact.FirstName' },
+            'fields' => new Map<String, Object>{ 'Contact.FirstName' => new Map<String, Object>{ 'fallback' => 'there' } }
+        };
+    }
+
+    private static Map<String, Object> save(Map<String, Object> input, String flag) {
+        input.put(flag, true);
+        return FairMailerTemplateController.saveTemplate(JSON.serialize(input));
+    }
+
+    @IsTest
+    static void editingNeverChangesThePublishedEmail() {
+        MockRouter mock = new MockRouter();
+        Test.setMock(HttpCalloutMock.class, mock);
+        Test.startTest();
+        Map<String, Object> live = save(receipt('First'), 'syncToFairMailer');
+        String key = (String) live.get('id');
+        Integer calls = mock.seen.size();
+        Datetime stamp = [SELECT SystemModstamp FROM FairMailer_Template__c WHERE Id = :key].SystemModstamp;
+
+        Map<String, Object> edit = receipt('Second');
+        edit.put('id', key);
+        Map<String, Object> drafted = save(edit, 'draft');
+        System.assertEquals('Synced', drafted.get('syncStatus'));
+        System.assertEquals('First', drafted.get('subject'), 'The published email must stay as it was.');
+        System.assertEquals(true, drafted.get('hasDraft'));
+        System.assertEquals(calls, mock.seen.size(), 'A draft must not call FairMailer.');
+        System.assertEquals(stamp, [SELECT SystemModstamp FROM FairMailer_Template__c WHERE Id = :key].SystemModstamp,
+            'Running campaigns stop when the template record changes.');
+
+        // An older Studio that saves without syncing is just as safe.
+        Map<String, Object> plain = receipt('Third');
+        plain.put('id', key);
+        System.assertEquals('Synced', FairMailerTemplateController.saveTemplate(JSON.serialize(plain)).get('syncStatus'));
+        Map<String, Object> history = FairMailerTemplateController.templateHistory(key);
+        System.assertEquals('Third', ((Map<String, Object>) history.get('draft')).get('subject'));
+        System.assertEquals(1, ((List<Object>) history.get('versions')).size());
+        System.assertEquals(true, FairMailerTemplateController.listTemplates()[0].get('hasDraft'));
+
+        System.assertEquals(false, FairMailerTemplateController.discardTemplateDraft(key).get('hasDraft'));
+        System.assertEquals(null, FairMailerTemplateController.templateHistory(key).get('draft'));
+        Test.stopTest();
+    }
+
+    @IsTest
+    static void publishesDraftsAndKeepsEarlierVersions() {
+        Test.setMock(HttpCalloutMock.class, new MockRouter());
+        FairMailer_Template__c old = new FairMailer_Template__c(
+            Name = 'Receipt', Slug__c = 'receipt', Subject__c = 'Before versions', Text_Body__c = 'Hi',
+            Design_JSON__c = '{"version":1,"blocks":[]}', Sync_Status__c = 'Synced'
+        );
+        insert old;
+        List<FairMailer_Template_Version__c> many = new List<FairMailer_Template_Version__c>();
+        Test.startTest();
+        Map<String, Object> next = receipt('New');
+        next.put('id', old.Id);
+        Map<String, Object> live = save(next, 'syncToFairMailer');
+        Test.stopTest();
+        System.assertEquals('New', live.get('subject'));
+        System.assertEquals(false, live.get('hasDraft'));
+        System.assertEquals('{"Contact.FirstName":{"fallback":"there"}}',
+            [SELECT Fields_JSON__c FROM FairMailer_Template__c WHERE Id = :old.Id].Fields_JSON__c);
+        List<Object> versions = (List<Object>) FairMailerTemplateController.templateHistory(old.Id).get('versions');
+        System.assertEquals(2, versions.size());
+        String first = (String) ((Map<String, Object>) versions[1]).get('id');
+        System.assertEquals('Before versions', FairMailerTemplateController.readTemplateVersion(first).get('subject'));
+
+        for (Integer i = 0; i < 25; i++) {
+            many.add(new FairMailer_Template_Version__c(Template__c = old.Id, Kind__c = 'Version', Details_JSON__c = '{}'));
+        }
+        insert many;
+        FairMailer_Template__c local = [SELECT Id, Sync_Status__c FROM FairMailer_Template__c WHERE Id = :old.Id];
+        local.Sync_Status__c = 'Local';
+        update local;
+        FairMailerTemplateController.saveTemplate(JSON.serialize(next).replace('"syncToFairMailer":true', '"syncToFairMailer":false'));
+        System.assertEquals(20, [SELECT COUNT() FROM FairMailer_Template_Version__c WHERE Kind__c = 'Version']);
+    }
+
+    @IsTest
+    static void failedPublishKeepsThePublishedEmail() {
+        MockRouter mock = new MockRouter();
+        mock.patchTemplateStatus = 403;
+        Test.setMock(HttpCalloutMock.class, mock);
+        FairMailer_Template__c old = new FairMailer_Template__c(
+            Name = 'Receipt', Slug__c = 'receipt', Subject__c = 'Live', Text_Body__c = 'Hi', Sync_Status__c = 'Synced'
+        );
+        insert old;
+        Test.startTest();
+        Map<String, Object> next = receipt('New');
+        next.put('id', old.Id);
+        Map<String, Object> kept = save(next, 'syncToFairMailer');
+        Test.stopTest();
+        System.assertEquals('Synced', kept.get('syncStatus'));
+        System.assertEquals('Live', kept.get('subject'));
+        System.assertEquals(true, kept.get('hasDraft'));
+        System.assert(((String) kept.get('publishError')).contains('manage scope'));
+    }
+
+    @IsTest
+    static void newDraftsCannotBeSentOrReplaceAnotherTemplate() {
+        Map<String, Object> input = receipt('');
+        Map<String, Object> made = save(input, 'draft');
+        System.assertEquals('', made.get('subject'));
+        System.assertEquals(false, made.get('released'));
+        System.assertEquals(null, [SELECT Text_Body__c FROM FairMailer_Template__c].Text_Body__c);
+        input.put('id', made.get('id'));
+        input.put('subject', 'Ready');
+        System.assertEquals('Ready', save(input, 'draft').get('subject'));
+        System.assertEquals(0, [SELECT COUNT() FROM FairMailer_Template_Version__c]);
+        try {
+            save(receipt('Other'), 'draft');
+            System.assert(false, 'A new template must not replace one with the same ID.');
+        } catch (AuraHandledException e) {
+            System.assertEquals('Ready', [SELECT Subject__c FROM FairMailer_Template__c].Subject__c);
+        }
+    }
+
+    @IsTest
+    static void emptyFieldsUseTheirOwnWords() {
+        String rules = '{"Contact.FirstName":{"fallback":"there"},"Contact.Title":{"required":true},"line_items":{}}';
+        Map<String, Object> data = new Map<String, Object>{ 'Contact.FirstName' => ' ', 'Contact.Title' => 'CTO' };
+        System.assertEquals(null, FairMailerDesign.fillEmpty(data, rules));
+        System.assertEquals('there', data.get('Contact.FirstName'));
+        data.remove('Contact.Title');
+        System.assertEquals('Contact.Title', FairMailerDesign.fillEmpty(data, rules));
+        System.assertEquals(null, FairMailerDesign.fillEmpty(data, 'not json'));
+        System.assert(FairMailerDesign.listsItems(rules));
+        System.assert(!FairMailerDesign.listsItems('{"Contact.FirstName":{}}'));
+        System.assertEquals('Hi ', FairMailerActivity.mergeText('Hi <!--line_items-->', data));
+        System.assertEquals('Hi ', FairMailerSequence.mergeFields('Hi <!--line_items-->', data, true));
+    }
+
+    @IsTest
+    static void sendsFallbacksAndStopsOnRequiredFields() {
+        MockRouter mock = new MockRouter();
+        Test.setMock(HttpCalloutMock.class, mock);
+        Contact person = new Contact(LastName = 'Hopper', Email = 'grace@example.com');
+        insert person;
+        insert new FairMailer_Template__c(
+            Name = 'Receipt', Slug__c = 'receipt', Subject__c = 'Hi', Text_Body__c = 'Hi', Sync_Status__c = 'Synced',
+            Target_Object__c = 'Contact', Variables_JSON__c = '["Contact.FirstName"]',
+            Fields_JSON__c = '{"Contact.FirstName":{"fallback":"there"}}'
+        );
+        insert new FairMailer_Template__c(
+            Name = 'Strict', Slug__c = 'strict', Subject__c = 'Hi', Text_Body__c = 'Hi', Sync_Status__c = 'Synced',
+            Target_Object__c = 'Contact', Variables_JSON__c = '["Contact.FirstName"]',
+            Fields_JSON__c = '{"Contact.FirstName":{"required":true}}'
+        );
+        insert new FairMailer_Template__c(
+            Name = 'Products', Slug__c = 'products', Subject__c = 'Hi', Text_Body__c = 'Hi', Sync_Status__c = 'Synced',
+            Target_Object__c = 'Contact', Fields_JSON__c = '{"line_items":{}}'
+        );
+        List<FairMailerSendEmail.Request> requests = new List<FairMailerSendEmail.Request>();
+        for (String slug : new List<String>{ 'receipt', 'strict', 'products' }) {
+            FairMailerSendEmail.Request r = new FairMailerSendEmail.Request();
+            r.sender = 'hello@acme.example';
+            r.recipient = person.Email;
+            r.templateSlug = slug;
+            r.recordId = person.Id;
+            r.idempotencyKey = 'fallback-' + slug;
+            requests.add(r);
+        }
+        Test.startTest();
+        List<FairMailerSendEmail.Result> results = FairMailerSendEmail.send(requests);
+        Test.stopTest();
+        System.assertEquals('missing_variable', results[1].errorCode);
+        System.assertEquals('invalid_attachment', results[2].errorCode, 'A product list reads the record, and a Contact has none.');
+        String sent = '';
+        for (HttpRequest req : mock.seen) sent += req.getBody();
+        System.assert(sent.contains('"Contact.FirstName":"there"'), sent);
+        System.assert(!sent.contains('"strict"'), 'A required field is empty, so nothing is sent.');
     }
 }

@@ -63,7 +63,7 @@ public with sharing class FairMailerMarketing implements Database.Batchable<SObj
             WHERE Id=:key AND Variant__c='M' AND OwnerId=:actor WITH USER_MODE];
     }
     private static FairMailer_Template__c design(Plan p) {
-        FairMailer_Template__c tpl=[SELECT Id,Subject__c,Target_Object__c,LastModifiedDate,Text_Body__c,HTML_Body__c,Variables_JSON__c
+        FairMailer_Template__c tpl=[SELECT Id,Subject__c,Target_Object__c,LastModifiedDate,Text_Body__c,HTML_Body__c,Variables_JSON__c,Fields_JSON__c
             FROM FairMailer_Template__c WHERE Id=:p.first WITH USER_MODE];
         guard(tpl.Target_Object__c==p.audience && String.isNotBlank(tpl.Text_Body__c) && String.isNotBlank(tpl.Subject__c)
             && (p.version==null || tpl.LastModifiedDate.getTime()==p.version),'Review a matching, unchanged template with plain text.');
@@ -199,6 +199,7 @@ public with sharing class FairMailerMarketing implements Database.Batchable<SObj
             }
             try {
                 Map<String,Object> data=values.containsKey(who)?values.get(who):new Map<String,Object>();
+                guard(FairMailerDesign.fillEmpty(data,tpl.Fields_JSON__c)==null,'Missing merge field');
                 String job=String.isBlank(p.jobUrl)?null:p.jobUrl+'?fm_ref='+row.FairMailer_Job_Key__c;
                 String body=FairMailerSequence.mergeFields(tpl.HTML_Body__c,data,true);
                 if(job!=null && String.isNotBlank(body)) {

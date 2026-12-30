@@ -413,6 +413,7 @@ public with sharing class FairMailerActivity {
 
     public static String mergeText(String input, Map<String,Object> vars) {
         if (input==null) return '';
+        input=input.replace(FairMailerDesign.ITEMS_MARK,'');
         Matcher tokens=Pattern.compile('[{]{2,3}\\s*([a-zA-Z0-9_.-]+)\\s*[}]{2,3}').matcher(input);
         Integer pos=0;
         List<String> parts=new List<String>();

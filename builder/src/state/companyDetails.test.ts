@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { STARTER_PRESETS } from '../data/starters';
-import { fillCompany, siteOf, unfinished } from './companyDetails';
+import type { EmailDocument } from '../types/template';
+import { fillCompany, siteOf } from './companyDetails';
+import { review } from './review';
 
 const doc = (id: string) => STARTER_PRESETS.find((p) => p.id === id)!.document();
+const unfinished = (d: EmailDocument) =>
+  review({ slug: 'a', subject: 'a', preheader: 'a', targetObject: '', doc: d })
+    .filter((c) => !c.ok && /sample link|postal/.test(c.text))
+    .map((c) => c.text);
 const company = { name: 'Northwind', address: '5 Pine St, Portland', sender: 'hello@northwind.test' };
 
 describe('company details', () => {

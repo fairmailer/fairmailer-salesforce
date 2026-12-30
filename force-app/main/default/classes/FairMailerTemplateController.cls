@@ -34,6 +34,13 @@ public with sharing class FairMailerTemplateController {
         }
     };
 
+    // Copies follow the access checks and sharing of their template, which every caller below passes first.
+    private static final String DRAFT = 'Draft';
+    private static final String VERSION = 'Version';
+    private static final Integer KEEP_VERSIONS = 20;
+    /** Subject__c is required, so a draft without one yet holds this. */
+    private static final String NO_SUBJECT = '(no subject)';
+
     @AuraEnabled(cacheable=false)
     public static Map<String, Object> getBootstrapData() {
         checkReadable();
@@ -105,6 +112,7 @@ public with sharing class FairMailerTemplateController {
                 HTML_Body__c,
                 Text_Body__c,
                 Variables_JSON__c,
+                Fields_JSON__c,
                 Sync_Status__c,
                 Last_Synced_At__c,
                 Last_Sync_Error__c,
@@ -113,9 +121,15 @@ public with sharing class FairMailerTemplateController {
             ORDER BY LastModifiedDate DESC
             LIMIT 200
         ];
+        // Drafts can be large, so the list only says which templates have one.
+        Set<Id> changed = new Set<Id>();
+        for (FairMailer_Template_Version__c copy : [
+            SELECT Template__c FROM FairMailer_Template_Version__c
+            WHERE Kind__c = :DRAFT AND Template__c IN :records
+        ]) changed.add(copy.Template__c);
         List<Map<String, Object>> out = new List<Map<String, Object>>();
         for (FairMailer_Template__c rec : records) {
-            out.add(toClientMap(rec));
+            out.add(toClientMap(rec, changed.contains(rec.Id)));
         }
         return out;
     }
@@ -164,8 +178,11 @@ public with sharing class FairMailerTemplateController {
         String htmlBody = (String) input.get('html');
         String textBody = (String) input.get('text');
         Boolean syncToFairMailer = input.get('syncToFairMailer') == true;
+        Boolean draftOnly = input.get('draft') == true;
+        Object fields = input.get('fields');
         List<Object> varsRaw = (List<Object>) input.get('variables');
 
+        if (draftOnly && String.isBlank(subject)) subject = NO_SUBJECT;
         if (String.isBlank(name) || String.isBlank(slug) || String.isBlank(subject)) {
             throw new AuraHandledException('Template name, slug, and subject are required.');
         }
@@ -177,6 +194,15 @@ public with sharing class FairMailerTemplateController {
         }
         if (existing != null && !Schema.sObjectType.FairMailer_Template__c.isUpdateable()) {
             throw new AuraHandledException('You do not have permission to update FairMailer Templates.');
+        }
+        if (existing != null && String.isBlank(recordId)) {
+            throw new AuraHandledException('Another template already uses the ID ' + slug + '.');
+        }
+
+        // Emails in use change only when someone publishes. Everything before that is kept beside them.
+        if (isReleased(existing) && (draftOnly || (existing.Sync_Status__c == 'Synced' && !syncToFairMailer))) {
+            keepDraft(existing.Id, input);
+            return toClientMap(reload(existing.Id), true);
         }
 
         // Execute FairMailer HTTP callout FIRST before any Salesforce DML
@@ -207,14 +233,25 @@ public with sharing class FairMailerTemplateController {
                 String msg = String.isNotBlank(syncRes.errorMessage)
                     ? syncRes.errorMessage
                     : syncRes.errorCode;
-                if (syncRes.statusCode == 403) {
+                if (syncRes.statusCode == 403 && !new Set<String>{ 'wrong_app', 'app_plan_required' }.contains(syncRes.errorCode)) {
                     msg = 'Forbidden: syncing templates requires a FairMailer API key with manage scope.';
                 }
                 nextSyncError = msg != null && msg.length() > 250 ? msg.substring(0, 250) : msg;
             }
         }
 
-        FairMailer_Template__c rec = existing != null ? existing : new FairMailer_Template__c();
+        // The version people already receive stays as it is. The new one waits as a draft.
+        if (nextSyncStatus == 'Error' && isReleased(existing)) {
+            keepDraft(existing.Id, input);
+            Map<String, Object> kept = toClientMap(reload(existing.Id), true);
+            kept.put('publishError', nextSyncError);
+            return kept;
+        }
+        Boolean released = !draftOnly && nextSyncStatus != 'Error';
+
+        Id before = existing != null ? existing.Id : null;
+        if (released && isReleased(existing)) keepFirstVersion(existing);
+        FairMailer_Template__c rec = existing != null ? new FairMailer_Template__c(Id = before) : new FairMailer_Template__c();
         rec.Name = name.length() > 80 ? name.substring(0, 80) : name;
         rec.Slug__c = slug;
         rec.Subject__c = subject.length() > 255 ? subject.substring(0, 255) : subject;
@@ -224,7 +261,9 @@ public with sharing class FairMailerTemplateController {
         rec.Target_Object__c = targetObject;
         rec.Design_JSON__c = designJson;
         rec.HTML_Body__c = htmlBody;
-        rec.Text_Body__c = textBody;
+        // Plain text is what every sending path needs, so a draft without it cannot go out.
+        rec.Text_Body__c = released ? textBody : null;
+        rec.Fields_JSON__c = fields instanceof Map<String, Object> ? JSON.serialize(fields) : null;
         rec.Variables_JSON__c = JSON.serialize(varsRaw != null ? varsRaw : new List<Object>());
         rec.Sync_Status__c = nextSyncStatus;
         rec.Last_Synced_At__c = nextSyncedAt;
@@ -232,7 +271,134 @@ public with sharing class FairMailerTemplateController {
 
         upsert rec;
 
-        FairMailer_Template__c reloaded = [
+        if (released) {
+            dropDraft(rec.Id);
+            insert copyOf(rec.Id, VERSION, input);
+            trimVersions(rec.Id);
+        }
+        return toClientMap(reload(rec.Id), false);
+    }
+
+    /** The unpublished changes, if any, and the list of earlier versions without their designs. */
+    @AuraEnabled(cacheable=false)
+    public static Map<String, Object> templateHistory(String recordId) {
+        checkReadable();
+        List<Object> versions = new List<Object>();
+        for (FairMailer_Template_Version__c copy : [
+            SELECT Id, CreatedDate, CreatedBy.Name FROM FairMailer_Template_Version__c
+            WHERE Template__c = :recordId AND Kind__c = :VERSION
+            ORDER BY Name DESC LIMIT :KEEP_VERSIONS
+        ]) {
+            versions.add(new Map<String, Object>{
+                'id' => copy.Id,
+                'savedAt' => copy.CreatedDate.formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\''),
+                'savedBy' => copy.CreatedBy.Name
+            });
+        }
+        List<FairMailer_Template_Version__c> drafts = [
+            SELECT Design_JSON__c, Details_JSON__c FROM FairMailer_Template_Version__c
+            WHERE Template__c = :recordId AND Kind__c = :DRAFT LIMIT 1
+        ];
+        return new Map<String, Object>{
+            'draft' => drafts.isEmpty() ? null : contentOf(drafts[0]),
+            'versions' => versions
+        };
+    }
+
+    @AuraEnabled(cacheable=false)
+    public static Map<String, Object> readTemplateVersion(String versionId) {
+        checkReadable();
+        List<FairMailer_Template_Version__c> found = [
+            SELECT Design_JSON__c, Details_JSON__c FROM FairMailer_Template_Version__c
+            WHERE Id = :versionId AND Kind__c = :VERSION LIMIT 1
+        ];
+        if (found.isEmpty()) throw new AuraHandledException('This version is no longer available.');
+        return contentOf(found[0]);
+    }
+
+    @AuraEnabled(cacheable=false)
+    public static Map<String, Object> discardTemplateDraft(String recordId) {
+        checkReadable();
+        if (!Schema.sObjectType.FairMailer_Template__c.isUpdateable()) {
+            throw new AuraHandledException('You do not have permission to update FairMailer Templates.');
+        }
+        dropDraft(Id.valueOf(recordId));
+        return toClientMap(reload(Id.valueOf(recordId)), false);
+    }
+
+    /** Released templates may be in a running Flow, sequence or campaign. */
+    private static Boolean isReleased(FairMailer_Template__c rec) {
+        return rec != null && (rec.Sync_Status__c == 'Synced' || String.isNotBlank(rec.Text_Body__c));
+    }
+
+    private static FairMailer_Template_Version__c copyOf(Id templateId, String kind, Map<String, Object> input) {
+        Map<String, Object> details = new Map<String, Object>();
+        for (String key : new List<String>{ 'name', 'subject', 'preheader', 'targetObject' }) {
+            details.put(key, input.get(key) != null ? String.valueOf(input.get(key)) : '');
+        }
+        return new FairMailer_Template_Version__c(
+            Template__c = templateId,
+            Kind__c = kind,
+            Design_JSON__c = (String) input.get('designJson'),
+            Details_JSON__c = JSON.serialize(details)
+        );
+    }
+
+    private static Map<String, Object> contentOf(FairMailer_Template_Version__c copy) {
+        Map<String, Object> out = (Map<String, Object>) JSON.deserializeUntyped(copy.Details_JSON__c);
+        out.put('designJson', copy.Design_JSON__c);
+        return out;
+    }
+
+    private static void keepDraft(Id templateId, Map<String, Object> input) {
+        List<FairMailer_Template_Version__c> drafts = [
+            SELECT Id FROM FairMailer_Template_Version__c
+            WHERE Template__c = :templateId AND Kind__c = :DRAFT LIMIT 1
+        ];
+        FairMailer_Template_Version__c next = copyOf(templateId, DRAFT, input);
+        if (drafts.isEmpty()) {
+            insert next;
+            return;
+        }
+        drafts[0].Design_JSON__c = next.Design_JSON__c;
+        drafts[0].Details_JSON__c = next.Details_JSON__c;
+        update drafts;
+    }
+
+    private static void dropDraft(Id templateId) {
+        delete [
+            SELECT Id FROM FairMailer_Template_Version__c
+            WHERE Template__c = :templateId AND Kind__c = :DRAFT
+        ];
+    }
+
+    /** Templates published before versions existed keep the copy that is about to be replaced. */
+    private static void keepFirstVersion(FairMailer_Template__c current) {
+        if (String.isBlank(current.Design_JSON__c) || [
+            SELECT COUNT() FROM FairMailer_Template_Version__c
+            WHERE Template__c = :current.Id AND Kind__c = :VERSION
+        ] > 0) return;
+        insert copyOf(current.Id, VERSION, new Map<String, Object>{
+            'name' => current.Name,
+            'subject' => current.Subject__c,
+            'preheader' => current.Preheader__c,
+            'targetObject' => current.Target_Object__c,
+            'designJson' => current.Design_JSON__c
+        });
+    }
+
+    private static void trimVersions(Id templateId) {
+        List<FairMailer_Template_Version__c> all = [
+            SELECT Id FROM FairMailer_Template_Version__c
+            WHERE Template__c = :templateId AND Kind__c = :VERSION ORDER BY Name DESC
+        ];
+        List<FairMailer_Template_Version__c> old = new List<FairMailer_Template_Version__c>();
+        for (Integer i = KEEP_VERSIONS; i < all.size(); i++) old.add(all[i]);
+        delete old;
+    }
+
+    private static FairMailer_Template__c reload(Id templateId) {
+        return [
             SELECT
                 Id,
                 Name,
@@ -244,15 +410,15 @@ public with sharing class FairMailerTemplateController {
                 HTML_Body__c,
                 Text_Body__c,
                 Variables_JSON__c,
+                Fields_JSON__c,
                 Sync_Status__c,
                 Last_Synced_At__c,
                 Last_Sync_Error__c,
                 LastModifiedDate
             FROM FairMailer_Template__c
-            WHERE Id = :rec.Id
+            WHERE Id = :templateId
             LIMIT 1
         ];
-        return toClientMap(reloaded);
     }
 
     @AuraEnabled(cacheable=false)
@@ -410,12 +576,14 @@ public with sharing class FairMailerTemplateController {
     public static Map<String, Object> checkConnection() {
         FairMailerClient.ApiResponse usageRes = FairMailerClient.getUsage();
         if (!usageRes.ok || usageRes.body == null) {
+            Boolean otherApp = usageRes.errorCode == 'wrong_app';
+            Boolean noPlan = usageRes.errorCode == 'app_plan_required';
             Boolean credentialIssue = usageRes.errorMessage != null && usageRes.errorMessage.toLowerCase().contains('credential');
             return new Map<String, Object>{
                 'connected' => false,
                 'domains' => new List<Object>(),
-                'needsManageScope' => usageRes.statusCode == 403,
-                'issue' => usageRes.statusCode == 401 ? 'invalid' :
+                'needsManageScope' => usageRes.statusCode == 403 && !otherApp && !noPlan,
+                'issue' => otherApp ? 'wrong_app' : noPlan ? 'plan' : usageRes.statusCode == 401 ? 'invalid' :
                     usageRes.statusCode == 403 ? 'access' :
                     credentialIssue ? 'credential' : 'unavailable',
                 'statusCode' => usageRes.statusCode,
@@ -477,7 +645,8 @@ public with sharing class FairMailerTemplateController {
     private static FairMailer_Template__c findExisting(String recordId, String slug) {
         if (String.isNotBlank(recordId)) {
             List<FairMailer_Template__c> byId = [
-                SELECT Id, Slug__c, Sync_Status__c, Last_Synced_At__c
+                SELECT Id, Name, Slug__c, Subject__c, Preheader__c, Target_Object__c, Design_JSON__c, Text_Body__c,
+                    Sync_Status__c, Last_Synced_At__c
                 FROM FairMailer_Template__c
                 WHERE Id = :recordId
                 LIMIT 1
@@ -486,7 +655,8 @@ public with sharing class FairMailerTemplateController {
         }
         if (String.isNotBlank(slug)) {
             List<FairMailer_Template__c> bySlug = [
-                SELECT Id, Slug__c, Sync_Status__c, Last_Synced_At__c
+                SELECT Id, Name, Slug__c, Subject__c, Preheader__c, Target_Object__c, Design_JSON__c, Text_Body__c,
+                    Sync_Status__c, Last_Synced_At__c
                 FROM FairMailer_Template__c
                 WHERE Slug__c = :slug
                 LIMIT 1
@@ -496,7 +666,7 @@ public with sharing class FairMailerTemplateController {
         return null;
     }
 
-    private static Map<String, Object> toClientMap(FairMailer_Template__c rec) {
+    private static Map<String, Object> toClientMap(FairMailer_Template__c rec, Boolean hasDraft) {
         List<Object> vars = new List<Object>();
         if (String.isNotBlank(rec.Variables_JSON__c)) {
             try {
@@ -512,7 +682,9 @@ public with sharing class FairMailerTemplateController {
             'id' => rec.Id,
             'name' => rec.Name,
             'slug' => rec.Slug__c,
-            'subject' => rec.Subject__c,
+            'subject' => rec.Subject__c == NO_SUBJECT ? '' : rec.Subject__c,
+            'released' => isReleased(rec),
+            'hasDraft' => hasDraft,
             'preheader' => rec.Preheader__c != null ? rec.Preheader__c : '',
             'targetObject' => rec.Target_Object__c != null ? rec.Target_Object__c : '',
             'designJson' => rec.Design_JSON__c != null ? rec.Design_JSON__c : '',

@@ -2,6 +2,7 @@
 private class FairMailerHomeTest {
     private class Mock implements HttpCalloutMock {
         public HttpResponse respond(HttpRequest req) {
+            System.assertEquals('salesforce',req.getHeader('X-FairMailer-App'),'FairMailer knows the calling app');
             if(req.getBody().contains('fairmailer.com/salesforce/'))
                 System.assertEquals(2,req.getBody().split('<img ').size(),'Only one tracking pixel');
             HttpResponse res=new HttpResponse();

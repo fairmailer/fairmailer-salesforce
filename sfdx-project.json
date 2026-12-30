@@ -1,12 +1,12 @@
 {
   "packageDirectories": [
     {
-      "versionName": "ver 1.6.1",
-      "versionNumber": "1.6.1.NEXT",
+      "versionName": "ver 1.7.0",
+      "versionNumber": "1.7.0.NEXT",
       "path": "force-app",
       "default": true,
       "package": "FairMailer",
-      "versionDescription": "Opens on a complete record from your org, suggests the next step on Home and offers a Monday summary"
+      "versionDescription": "Template studio with drafts, version history, a review before publishing and rules for empty fields"
     }
   ],
   "name": "fairmailer-flow",
@@ -25,6 +25,7 @@
     "FairMailer@1.5.0-1": "04tgK000000jiePQAQ",
     "FairMailer@1.5.0-2": "04tgK000000jjFVQAY",
     "FairMailer@1.6.0-3": "04tgK000000lIcjQAE",
-    "FairMailer@1.6.1-2": "04tgK000000lIntQAE"
+    "FairMailer@1.6.1-2": "04tgK000000lIntQAE",
+    "FairMailer@1.7.0-1": "04tgK000000mj7hQAA"
   }
 }

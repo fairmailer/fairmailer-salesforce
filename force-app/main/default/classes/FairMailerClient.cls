@@ -128,6 +128,8 @@ public with sharing class FairMailerClient {
                 req.setHeader(key, extraHeaders.get(key));
             }
         }
+        // FairMailer accepts only a key made for Salesforce from this app.
+        req.setHeader('X-FairMailer-App', 'salesforce');
         try {
             HttpResponse httpRes = new Http().send(req);
             res.statusCode = httpRes.getStatusCode();

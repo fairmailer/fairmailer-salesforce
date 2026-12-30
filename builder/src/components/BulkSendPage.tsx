@@ -307,7 +307,7 @@ export function BulkSendPage({
   const validLimit = typeof maxRows === 'number' && Number.isInteger(maxRows) && maxRows >= 1 && maxRows <= MAX_ROWS;
   const testMode = standalone || connection?.keyKind === 'test';
   const reason = !template
-    ? 'Choose a synced template before sending.'
+    ? 'Choose a live template before sending.'
     : !/^[^@\s]+@[^@\s]+$/.test(sender.trim())
       ? 'Enter a verified sender address.'
       : !/^[a-zA-Z0-9_-]{2,48}$/.test(runName.trim())
@@ -683,7 +683,7 @@ export function BulkSendPage({
               <label className="fm-field">
                 <span>Email template</span>
                 <select disabled={!synced.length} value={slug} onChange={(e) => setSlug(e.target.value)}>
-                  {!synced.length && <option value="">No synced templates</option>}
+                  {!synced.length && <option value="">No live templates</option>}
                   {synced.map((t) => (
                     <option key={t.slug} value={t.slug}>
                       {t.name}

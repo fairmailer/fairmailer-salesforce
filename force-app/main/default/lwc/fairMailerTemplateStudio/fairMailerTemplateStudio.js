@@ -34,6 +34,9 @@ import getObjectFields from '@salesforce/apex/FairMailerTemplateController.getOb
 import searchRecentRecords from '@salesforce/apex/FairMailerTemplateController.searchRecentRecords';
 import previewRecordVariables from '@salesforce/apex/FairMailerTemplateController.previewRecordVariables';
 import saveTemplate from '@salesforce/apex/FairMailerTemplateController.saveTemplate';
+import templateHistory from '@salesforce/apex/FairMailerTemplateController.templateHistory';
+import readTemplateVersion from '@salesforce/apex/FairMailerTemplateController.readTemplateVersion';
+import discardTemplateDraft from '@salesforce/apex/FairMailerTemplateController.discardTemplateDraft';
 import deleteTemplate from '@salesforce/apex/FairMailerTemplateController.deleteTemplate';
 import importRemoteTemplates from '@salesforce/apex/FairMailerTemplateController.importRemoteTemplates';
 import sendTestEmail from '@salesforce/apex/FairMailerHome.preview';
@@ -261,6 +264,12 @@ export default class FairMailerTemplateStudio extends LightningElement {
                 });
             case 'SAVE_TEMPLATE':
                 return saveTemplate({ payloadJson: JSON.stringify(payload) });
+            case 'TEMPLATE_HISTORY':
+                return templateHistory({ recordId: payload.id });
+            case 'READ_TEMPLATE_VERSION':
+                return readTemplateVersion({ versionId: payload.id });
+            case 'DISCARD_TEMPLATE_DRAFT':
+                return discardTemplateDraft({ recordId: payload.id });
             case 'DELETE_TEMPLATE':
                 return deleteTemplate({
                     recordId: payload.recordId || null,
