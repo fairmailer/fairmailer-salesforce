@@ -14,4 +14,4 @@ Please include clear reproduction steps, affected component/Apex class/LWC, and 
 
 - API keys are stored encrypted in Salesforce **External Credentials** (`FairMailer`), never in Apex, Flow variables, or Custom Objects.
 - Visual Email Template Studio communicates with its Visualforce `<iframe>` using strict origin-checked and session-token-verified `postMessage`.
-- FairMailer is designed strictly for transactional email delivery and does not currently hold HIPAA BAA, PCI DSS, or SOC 2 Type II certifications.
+- FairMailer is designed strictly for transactional email delivery and does not currently hold HIPAA BAA, PCI DSS, FINRA 4511 WORM, or SOC 2 Type II certifications. **HECVAT 4.1.6 available on request** (contact@fairmailer.com).
